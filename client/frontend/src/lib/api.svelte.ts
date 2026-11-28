@@ -4,7 +4,20 @@ export type Effect = '' | 'gradient' | 'glow' | 'rainbow'
 export type Guild = { id: number; name: string; icon: string; owner: number }
 export type Channel = { id: number; server: number; name: string; kind: 'text' | 'voice' }
 export type Attachment = { id: string; mime: string; name: string; size: number }
-export type Message = { id: number; channel: number; author: string; authorId: number; body: string; file: Attachment | null; createdAt: number }
+export type Reaction = { emoji: string; users: string[] }
+export type Message = {
+  id: number
+  channel: number
+  author: string
+  authorId: number
+  body: string
+  file: Attachment | null
+  replyTo: { id: number; author: string; body: string } | null
+  editedAt?: number
+  reactions: Reaction[]
+  createdAt: number
+}
+export type DM = { channel: number; user: string; last: number }
 export type Presence = { name: string; voice: number; muted: boolean; deafened: boolean; sharing: boolean }
 type Session = { server: string; token: string; user: User }
 

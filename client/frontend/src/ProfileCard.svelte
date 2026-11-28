@@ -3,7 +3,7 @@
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
 
-  let { profile, online = false }: { profile: Profile; online?: boolean } = $props()
+  let { profile, online = false, onmessage }: { profile: Profile; online?: boolean; onmessage?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -21,6 +21,7 @@
         <p>{profile.bio}</p>
       </div>
     {/if}
+    {#if onmessage}<button class="btn send" onclick={onmessage}>Enviar mensagem</button>{/if}
   </div>
 </article>
 
@@ -78,6 +79,13 @@
     font-weight: 700;
     text-transform: uppercase;
     color: var(--strong);
+  }
+
+  .send {
+    width: 100%;
+    margin-top: 12px;
+    padding: 8px;
+    font-size: 14px;
   }
 
   p {

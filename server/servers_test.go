@@ -346,3 +346,81 @@ func TestSpotifyJunto(t *testing.T) {
 		t.Fatalf("jam deveria acabar quando a anfitriã sai: %v", j)
 	}
 }
+
+func TestMensagensEConversaDireta(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto, carla session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	for _, who := range []*session{&beto, &carla} {
+		var inv struct{ Code string }
+		h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+		name := map[*session]string{&beto: "beto", &carla: "carla"}[who]
+		h.call("POST", "/api/register", "", credentials{inv.Code, name, "senha-forte"}, 200, who)
+	}
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	geral := "/api/channels/" + itoa(chans[0].ID) + "/messages"
+
+	var first, answer message
+	h.call("POST", geral, beto.Token, map[string]any{"body": "quem joga hoje?"}, 200, &first)
+	h.call("POST", geral, carla.Token, map[string]any{"body": "eu", "replyTo": first.ID}, 200, &answer)
+	if answer.ReplyTo == nil || answer.ReplyTo.Author != "beto" {
+		t.Fatalf("resposta sem a mensagem original: %+v", answer.ReplyTo)
+	}
+
+	// Editar só o autor; apagar o autor ou a dona do grupo.
+	h.call("POST", "/api/messages/"+itoa(first.ID), carla.Token, map[string]string{"body": "x"}, 403, nil)
+	h.call("POST", "/api/messages/"+itoa(first.ID), beto.Token, map[string]string{"body": "quem joga hoje à noite?"}, 204, nil)
+	h.call("DELETE", "/api/messages/"+itoa(first.ID), carla.Token, nil, 403, nil)
+
+	h.call("POST", "/api/messages/"+itoa(answer.ID)+"/reactions", ana.Token, map[string]string{"emoji": "🔥"}, 204, nil)
+	h.call("POST", "/api/messages/"+itoa(answer.ID)+"/reactions", beto.Token, map[string]string{"emoji": "🔥"}, 204, nil)
+	h.call("POST", "/api/messages/"+itoa(answer.ID)+"/reactions", beto.Token, map[string]string{"emoji": "🔥"}, 204, nil)
+	var msgs []message
+	h.call("GET", geral, ana.Token, nil, 200, &msgs)
+	if msgs[0].Body != "quem joga hoje à noite?" || msgs[0].EditedAt == 0 {
+		t.Fatalf("edição não salvou: %+v", msgs[0])
+	}
+	if r := msgs[1].Reactions; len(r) != 1 || len(r[0].Users) != 1 || r[0].Users[0] != "ana" {
+		t.Fatalf("reação devia ser só da ana: %+v", r)
+	}
+
+	h.call("DELETE", "/api/messages/"+itoa(first.ID), ana.Token, nil, 204, nil)
+	h.call("GET", geral, ana.Token, nil, 200, &msgs)
+	if len(msgs) != 1 || msgs[0].ReplyTo != nil {
+		t.Fatalf("mensagem apagada continua aparecendo: %+v", msgs)
+	}
+
+	// Conversa direta: só as duas pessoas enxergam, e abrir de novo devolve a mesma.
+	var d1, d2 dm
+	h.call("POST", "/api/dms", ana.Token, map[string]string{"user": "beto"}, 200, &d1)
+	h.call("POST", "/api/dms", beto.Token, map[string]string{"user": "ana"}, 200, &d2)
+	if d1.Channel != d2.Channel {
+		t.Fatalf("conversa direta duplicada: %d %d", d1.Channel, d2.Channel)
+	}
+	dmMsgs := "/api/channels/" + itoa(d1.Channel) + "/messages"
+	h.call("POST", dmMsgs, beto.Token, map[string]any{"body": "segredo"}, 200, nil)
+	h.call("GET", dmMsgs, carla.Token, nil, 404, nil)
+	h.call("POST", dmMsgs, carla.Token, map[string]any{"body": "oi"}, 404, nil)
+	h.call("POST", "/api/dms", ana.Token, map[string]string{"user": "ninguem"}, 404, nil)
+	var list []dm
+	h.call("GET", "/api/dms", ana.Token, nil, 200, &list)
+	if len(list) != 1 || list[0].User != "beto" || list[0].Last == 0 {
+		t.Fatalf("lista de conversas errada: %+v", list)
+	}
+	var guilds []guild
+	h.call("GET", "/api/servers", ana.Token, nil, 200, &guilds)
+	if len(guilds) != 1 {
+		t.Fatalf("o grupo oculto das conversas não pode aparecer: %+v", guilds)
+	}
+
+	// Trocar a senha derruba as outras sessões.
+	var outra session
+	h.call("POST", "/api/login", "", credentials{Name: "ana", Password: "senha-forte"}, 200, &outra)
+	h.call("POST", "/api/password", ana.Token, map[string]string{"old": "errada", "new": "nova-senha"}, 403, nil)
+	h.call("POST", "/api/password", ana.Token, map[string]string{"old": "senha-forte", "new": "nova-senha"}, 204, nil)
+	h.call("GET", "/api/servers", outra.Token, nil, 401, nil)
+	h.call("GET", "/api/servers", ana.Token, nil, 200, nil)
+	h.call("POST", "/api/login", "", credentials{Name: "ana", Password: "nova-senha"}, 200, nil)
+}

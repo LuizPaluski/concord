@@ -30,10 +30,11 @@ func (s *server) membership(u user, serverID string) (owner bool, err error) {
 func (s *server) channelAccess(u user, channelID string) (c channel, owner bool, err error) {
 	err = s.db.QueryRow(`
 		SELECT c.id, c.server_id, c.name, c.kind, g.owner_id IS ?
-		FROM channels c
-		JOIN servers g ON g.id = c.server_id
-		JOIN members m ON m.server_id = c.server_id AND m.user_id = ?
-		WHERE c.id = ?`, u.ID, u.ID, channelID).Scan(&c.ID, &c.Server, &c.Name, &c.Kind, &owner)
+		FROM channels c JOIN servers g ON g.id = c.server_id
+		WHERE c.id = ? AND (
+			EXISTS (SELECT 1 FROM members m WHERE m.server_id = c.server_id AND m.user_id = ?)
+			OR EXISTS (SELECT 1 FROM dm_members d WHERE d.channel_id = c.id AND d.user_id = ?))`,
+		u.ID, channelID, u.ID, u.ID).Scan(&c.ID, &c.Server, &c.Name, &c.Kind, &owner)
 	return c, owner, err
 }
 

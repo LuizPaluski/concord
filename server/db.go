@@ -88,6 +88,23 @@ CREATE TABLE files (
 );
 ALTER TABLE messages ADD COLUMN file_id TEXT REFERENCES files(id);
 `,
+	// Respostas, edição, reações e conversas diretas (grupo oculto 0, ver dms.go).
+	`
+ALTER TABLE messages ADD COLUMN reply_to INTEGER;
+ALTER TABLE messages ADD COLUMN edited_at INTEGER;
+CREATE TABLE reactions (
+	message_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	emoji TEXT NOT NULL,
+	PRIMARY KEY (message_id, user_id, emoji)
+);
+INSERT INTO servers (id, name) VALUES (0, '');
+CREATE TABLE dm_members (
+	channel_id INTEGER NOT NULL REFERENCES channels(id),
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	PRIMARY KEY (channel_id, user_id)
+);
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

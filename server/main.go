@@ -35,6 +35,7 @@ func main() {
 		log.Printf("nenhum usuário cadastrado, convite inicial: %s", code)
 	}
 	go s.watchReleases(time.Minute)
+	go s.backupDaily(filepath.Join(filepath.Dir(dbPath), "backups"))
 	addr := env("CONCORD_ADDR", ":8080")
 	log.Printf("concord ouvindo em %s", addr)
 	log.Fatal(http.ListenAndServe(addr, s.routes()))

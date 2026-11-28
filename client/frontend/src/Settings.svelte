@@ -18,7 +18,7 @@
     ['glow', 'Brilho'],
     ['rainbow', 'Arco-íris'],
   ]
-  const TABS = { perfil: 'Meu perfil', aparencia: 'Aparência', voz: 'Voz e vídeo', avisos: 'Notificações' } as const
+  const TABS = { perfil: 'Meu perfil', conta: 'Minha conta', aparencia: 'Aparência', voz: 'Voz e vídeo', avisos: 'Notificações' } as const
 
   let tab = $state<keyof typeof TABS>('perfil')
   const BLANK = { avatar: '', banner: '', color: '', color2: '', effect: '' as Effect, bio: '' }
@@ -27,6 +27,22 @@
   let busy = $state(false)
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved()))
   const denied = 'Notification' in window && Notification.permission === 'denied'
+
+  let oldPass = $state('')
+  let newPass = $state('')
+  let passMsg = $state('')
+
+  async function changePassword(e: SubmitEvent) {
+    e.preventDefault()
+    passMsg = ''
+    try {
+      await api('/api/password', { method: 'POST', body: { old: oldPass, new: newPass } })
+      oldPass = newPass = ''
+      passMsg = 'Senha trocada. As outras sessões abertas foram desconectadas.'
+    } catch (err) {
+      passMsg = (err as Error).message
+    }
+  }
 
   let capturing = $state(false)
   let keyError = $state('')
@@ -158,6 +174,23 @@
           <button class="btn green" disabled={busy} onclick={save}>Salvar</button>
         </div>
       {/if}
+    {:else if tab === 'conta'}
+      <h2>Minha conta</h2>
+      <section>
+        <div class="row">
+          <span>
+            <strong>{me.name}</strong>
+            <small>{auth.session?.server}</small>
+          </span>
+        </div>
+      </section>
+      <h3>Trocar senha</h3>
+      <form class="pass" onsubmit={changePassword}>
+        <label><span class="label">Senha atual</span><input type="password" bind:value={oldPass} required autocomplete="current-password" /></label>
+        <label><span class="label">Senha nova</span><input type="password" bind:value={newPass} required minlength="8" maxlength="72" autocomplete="new-password" /></label>
+        {#if passMsg}<small class="msg">{passMsg}</small>{/if}
+        <button class="btn">Trocar senha</button>
+      </form>
     {:else if tab === 'aparencia'}
       <h2>Aparência</h2>
       <h3>Tema</h3>
@@ -608,6 +641,24 @@
   .choices button.on {
     color: #fff;
     background: var(--accent);
+  }
+
+  .pass {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 360px;
+  }
+
+  .pass .btn {
+    align-self: flex-start;
+    margin-top: 12px;
+  }
+
+  .pass .msg {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .keys {

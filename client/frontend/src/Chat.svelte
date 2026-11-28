@@ -1,16 +1,17 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { api, auth, loadPeople, mediaUrl, people, uploadFile, type Channel, type Guild, type Message, type Presence } from './lib/api.svelte'
+  import { api, auth, loadPeople, mediaUrl, people, uploadFile, type Channel, type DM, type Guild, type Message, type Presence } from './lib/api.svelte'
   import { askPermission, gunshot, ping, showNotification } from './lib/notify'
   import { settings } from './lib/settings.svelte'
   import { spotify } from './lib/spotify.svelte'
   import { lastCall, voice } from './lib/voice.svelte'
-  import Attachment from './lib/Attachment.svelte'
+  import EmojiPicker from './lib/EmojiPicker.svelte'
   import Avatar from './lib/Avatar.svelte'
   import Icon from './lib/Icon.svelte'
   import Name from './lib/Name.svelte'
   import AddServer from './AddServer.svelte'
+  import MessageView from './Message.svelte'
   import ProfileCard from './ProfileCard.svelte'
   import ServerSettings from './ServerSettings.svelte'
   import Settings from './Settings.svelte'
@@ -39,6 +40,21 @@
   let pending = $state<{ file: File; preview: string } | null>(null)
   let sending = $state(false)
   let viewing = $state('')
+  let replying = $state<Message | null>(null)
+  let emojiOpen = $state(false)
+  let composer = $state<HTMLTextAreaElement>()
+  // Quem está digitando em cada canal; some sozinho depois de alguns segundos sem aviso novo.
+  let typers = $state<Record<number, string[]>>({})
+  const typerTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  let lastTyping = 0
+  const mention = $derived(draft.match(/@([\p{L}\p{N}_.-]*)$/u)?.[1])
+  const suggestions = $derived(
+    mention === undefined
+      ? []
+      : Object.keys(people)
+          .filter((n) => n !== me.name && n.toLowerCase().startsWith(mention.toLowerCase()))
+          .slice(0, 6),
+  )
   const MAX_FILE = 100 * 1024 * 1024
   let toast = $state('')
   let creating = $state<Channel['kind'] | null>(null)
@@ -136,7 +152,11 @@
     localStorage.setItem(SERVER_KEY, String(id))
     unreadServers.delete(id)
     menu = false
-    const [chans, ids] = await Promise.all([api<Channel[]>(`/api/servers/${id}/channels`), api<number[]>(`/api/servers/${id}/members`)])
+    // O "grupo" 0 são as conversas diretas: cada conversa vira um canal de texto com o nome da pessoa.
+    const [chans, ids] =
+      id === 0
+        ? [(await api<DM[]>('/api/dms')).map((d) => ({ id: d.channel, server: 0, name: d.user, kind: 'text' as const })), []]
+        : await Promise.all([api<Channel[]>(`/api/servers/${id}/channels`), api<number[]>(`/api/servers/${id}/members`)])
     if (serverId !== id) return
     channels = chans
     memberIds = ids
@@ -180,8 +200,24 @@
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
     else if (ev.type === 'spotify') spotify.onJam(ev.jam)
     else if (ev.type === 'release') window.dispatchEvent(new Event('concord:release'))
+    else if (ev.type === 'message-edit') {
+      const m = messages.find((x) => x.id === ev.id)
+      if (m) (m.body = ev.body), (m.editedAt = ev.editedAt)
+    } else if (ev.type === 'message-delete') messages = messages.filter((x) => x.id !== ev.id)
+    else if (ev.type === 'reaction') {
+      const m = messages.find((x) => x.id === ev.message)
+      if (!m) return
+      const r = m.reactions.find((x) => x.emoji === ev.emoji)
+      if (ev.on) r ? r.users.push(ev.user) : m.reactions.push({ emoji: ev.emoji, users: [ev.user] })
+      else if (r) {
+        r.users = r.users.filter((u) => u !== ev.user)
+        if (!r.users.length) m.reactions = m.reactions.filter((x) => x !== r)
+      }
+    } else if (ev.type === 'typing') setTyping(ev.channel, ev.user, true)
     else if (ev.type === 'message') {
       const m: Message = ev.message
+      setTyping(m.channel, m.author, false)
+      if (ev.server === 0 && serverId === 0 && !channels.some((c) => c.id === m.channel)) openServer(0, currentId).catch(notify)
       if (ev.server !== serverId) unreadServers.add(ev.server)
       else if (m.channel !== currentId) unread.add(m.channel)
       else if (!messages.length || m.id > messages[messages.length - 1].id) append(m)
@@ -193,7 +229,7 @@
     ping()
     if (document.hasFocus()) return
     const channel = channels.find((c) => c.id === m.channel)
-    const where = channel ? `#${channel.name}` : (guilds.find((g) => g.id === server)?.name ?? '')
+    const where = server === 0 ? 'mensagem direta' : channel ? `#${channel.name}` : (guilds.find((g) => g.id === server)?.name ?? '')
     const text = m.body || (m.file?.mime.startsWith('video/') ? 'Enviou um vídeo' : 'Enviou uma foto')
     showNotification(`${m.author} em ${where}`, text, () => openServer(server, m.channel).catch(notify))
   }
@@ -265,8 +301,9 @@
     sending = true
     try {
       const file = pending ? (await uploadFile(pending.file)).id : undefined
-      await api(`/api/channels/${currentId}/messages`, { method: 'POST', body: { body, file } })
+      await api(`/api/channels/${currentId}/messages`, { method: 'POST', body: { body, file, replyTo: replying?.id } })
       draft = ''
+      replying = null
       unattach()
     } catch (err) {
       notify(err)
@@ -275,7 +312,49 @@
     }
   }
 
+  function setTyping(channel: number, name: string, on: boolean) {
+    const key = `${channel}:${name}`
+    clearTimeout(typerTimers.get(key))
+    const list = (typers[channel] ?? []).filter((n) => n !== name)
+    typers[channel] = on ? [...list, name] : list
+    if (on) typerTimers.set(key, setTimeout(() => setTyping(channel, name, false), 6000))
+  }
+
+  function onInput() {
+    if (!draft.trim() || Date.now() - lastTyping < 3000 || ws?.readyState !== WebSocket.OPEN) return
+    lastTyping = Date.now()
+    ws.send(JSON.stringify({ type: 'typing', channel: currentId }))
+  }
+
+  function complete(name: string) {
+    draft = draft.replace(/@[\p{L}\p{N}_.-]*$/u, `@${name} `)
+    composer?.focus()
+  }
+
+  async function openDM(name: string) {
+    card = null
+    try {
+      const d = await api<DM>('/api/dms', { method: 'POST', body: { user: name } })
+      await openServer(0, d.channel)
+    } catch (err) {
+      notify(err)
+    }
+  }
+
+  async function jump(id: number) {
+    const el = document.getElementById(`msg-${id}`)
+    if (!el) return notify('A mensagem original está mais acima; role para carregar.')
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.animate([{ background: 'color-mix(in srgb, var(--accent), transparent 70%)' }, { background: 'transparent' }], { duration: 1500 })
+  }
+
   function onKey(e: KeyboardEvent) {
+    if (suggestions.length && (e.key === 'Tab' || e.key === 'Enter')) {
+      e.preventDefault()
+      complete(suggestions[0])
+      return
+    }
+    if (e.key === 'Escape' && replying) replying = null
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       send()
@@ -370,10 +449,15 @@
       .join('')
 </script>
 
-<svelte:window onclick={() => ((card = listenMenu = null), (menu = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
+<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
 
-<div class="shell" class:no-members={!showMembers || current?.kind !== 'text'}>
+<div class="shell" class:no-members={!showMembers || current?.kind !== 'text' || serverId === 0}>
   <nav class="rail" aria-label="Grupos">
+    <button class="server home" class:active={serverId === 0} class:unread={unreadServers.has(0)} aria-label="Mensagens diretas" onclick={() => openServer(0).catch(notify)}>
+      <Icon name="message" size={22} />
+      <span class="tip">Mensagens diretas</span>
+    </button>
+    <hr />
     {#each guilds as g (g.id)}
       <button class="server" class:active={g.id === serverId} class:unread={unreadServers.has(g.id)} aria-label={g.name} onclick={() => openServer(g.id).catch(notify)}>
         {#if g.icon}<img src={mediaUrl(g.icon)} alt="" />{:else}<span>{initials(g.name)}</span>{/if}
@@ -449,6 +533,18 @@
           {/each}
         {/each}
       </div>
+    {:else if serverId === 0}
+      <header class="server-name dm-title">Mensagens diretas</header>
+      <div class="channels">
+        {#each channels as c (c.id)}
+          <button class="channel dm" class:active={c.id === currentId} class:unread={unread.has(c.id)} onclick={() => open(c).catch(notify)}>
+            <Avatar name={c.name} size={32} online={online.has(c.name)} ring="var(--sidebar)" />
+            <span><Name name={c.name} /></span>
+          </button>
+        {:else}
+          <p class="dm-empty">Clique no nome de alguém e em <strong>Enviar mensagem</strong> para começar uma conversa.</p>
+        {/each}
+      </div>
     {:else}
       <div class="no-server">
         <p>Você ainda não está em nenhum grupo.</p>
@@ -496,45 +592,49 @@
   {:else if current}
     <main class="chat" ondragover={(e) => e.preventDefault()} ondrop={(e) => (e.preventDefault(), attach(e.dataTransfer?.files[0]))}>
       <header class="topbar">
-        <Icon name="hash" size={22} />
-        <h1>{current.name}</h1>
-        <button class="icon-btn members-toggle" class:on={showMembers} title={showMembers ? 'Ocultar membros' : 'Mostrar membros'} onclick={() => (showMembers = !showMembers)}>
+        {#if serverId === 0}
+          <Avatar name={current.name} size={24} />
+          <h1><Name name={current.name} /></h1>
+        {:else}
+          <Icon name="hash" size={22} />
+          <h1>{current.name}</h1>
+        {/if}
+        {#if serverId !== 0}<button class="icon-btn members-toggle" class:on={showMembers} title={showMembers ? 'Ocultar membros' : 'Mostrar membros'} onclick={() => (showMembers = !showMembers)}>
           <Icon name="users" size={22} />
-        </button>
+        </button>{/if}
       </header>
 
       <div class="messages" bind:this={scroller} onscroll={() => older().catch(notify)} onloadcapture={keepBottom} onloadedmetadatacapture={keepBottom}>
         <div class="spacer"></div>
         {#if !hasMore}
           <div class="welcome">
-            <div class="welcome-icon"><Icon name="hash" size={40} /></div>
-            <h2>Bem-vindo a #{current.name}!</h2>
-            <p>Este é o começo do canal #{current.name}.</p>
+            {#if serverId === 0}
+              <Avatar name={current.name} size={80} />
+              <h2><Name name={current.name} /></h2>
+              <p>Este é o começo da sua conversa direta com {current.name}.</p>
+            {:else}
+              <div class="welcome-icon"><Icon name="hash" size={40} /></div>
+              <h2>Bem-vindo a #{current.name}!</h2>
+              <p>Este é o começo do canal #{current.name}.</p>
+            {/if}
           </div>
         {/if}
         {#each messages as m, i (m.id)}
           {#if newDay(i)}
             <div class="divider"><span>{dayLabel(m.createdAt)}</span></div>
           {/if}
-          {#if continues(i)}
-            <div class="msg follow">
-              <time>{clock(m.createdAt)}</time>
-              {#if m.body}<p>{m.body}</p>{/if}
-              {#if m.file}<Attachment file={m.file} onview={(url) => (viewing = url)} />{/if}
-            </div>
-          {:else}
-            <div class="msg head">
-              <button class="pic" aria-label="Perfil de {m.author}" onclick={(e) => showCard(e, m.author)}><Avatar name={m.author} /></button>
-              <div>
-                <div class="meta">
-                  <button class="author" onclick={(e) => showCard(e, m.author)}><Name name={m.author} /></button>
-                  <time>{when(m.createdAt)}</time>
-                </div>
-                {#if m.body}<p>{m.body}</p>{/if}
-                {#if m.file}<Attachment file={m.file} onview={(url) => (viewing = url)} />{/if}
-              </div>
-            </div>
-          {/if}
+          <MessageView
+            {m}
+            follow={continues(i)}
+            canDelete={m.author === me.name || owner}
+            stamp={when(m.createdAt)}
+            clock={clock(m.createdAt)}
+            onreply={(r) => ((replying = r), composer?.focus())}
+            onview={(url) => (viewing = url)}
+            oncard={showCard}
+            onjump={jump}
+            onerror={notify}
+          />
         {/each}
         <div class="end"></div>
       </div>
@@ -552,27 +652,53 @@
             <button type="button" class="icon-btn" title="Remover anexo" aria-label="Remover anexo" disabled={sending} onclick={unattach}><Icon name="trash" size={18} /></button>
           </div>
         {/if}
+        {#if replying}
+          <div class="replying">
+            <span>Respondendo a <strong><Name name={replying.author} /></strong></span>
+            <button type="button" class="icon-btn" title="Cancelar resposta" aria-label="Cancelar resposta" onclick={() => (replying = null)}><Icon name="close" size={16} /></button>
+          </div>
+        {/if}
+        {#if suggestions.length}
+          <div class="suggest" role="listbox">
+            {#each suggestions as name (name)}
+              <button type="button" role="option" aria-selected="false" onclick={() => complete(name)}><Avatar {name} size={24} /> <Name {name} /></button>
+            {/each}
+          </div>
+        {/if}
         <div class="compose-row">
           <label class="attach" title="Enviar foto ou vídeo">
             <Icon name="plusCircle" size={22} />
             <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" hidden onchange={(e) => (attach(e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} />
           </label>
           <textarea
+            bind:this={composer}
             bind:value={draft}
             onkeydown={onKey}
+            oninput={onInput}
             onpaste={(e) => {
               const file = e.clipboardData?.files[0]
               if (file) (e.preventDefault(), attach(file))
             }}
             rows="1"
             maxlength="4000"
-            placeholder="Conversar em #{current.name}"
+            placeholder={serverId === 0 ? `Conversar com @${current.name}` : `Conversar em #${current.name}`}
           ></textarea>
+          <button type="button" class="attach emoji-btn" title="Emoji" aria-label="Emoji" onclick={(e) => (e.stopPropagation(), (emojiOpen = !emojiOpen))}><Icon name="smile" size={22} /></button>
+          {#if emojiOpen}
+            <div class="emoji-pop"><EmojiPicker onpick={(emoji) => ((draft += emoji), (emojiOpen = false), composer?.focus())} /></div>
+          {/if}
         </div>
+        {#if typers[currentId]?.length}
+          <div class="typing">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <strong>{typers[currentId].join(', ')}</strong>
+            {typers[currentId].length > 1 ? 'estão digitando…' : 'está digitando…'}
+          </div>
+        {/if}
       </form>
     </main>
 
-    {#if showMembers}
+    {#if showMembers && serverId !== 0}
       <aside class="members">
         {#each [{ label: 'Online', list: roster.filter((n) => online.has(n)) }, { label: 'Offline', list: roster.filter((n) => !online.has(n)) }] as group (group.label)}
           {#if group.list.length}
@@ -598,7 +724,7 @@
   {#if card && people[card.name]}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="popout" style:left="{card.x}px" style:top="{card.y}px" onclick={(e) => e.stopPropagation()}>
-      <ProfileCard profile={people[card.name]} online={online.has(card.name)} />
+      <ProfileCard profile={people[card.name]} online={online.has(card.name)} onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
     </div>
   {/if}
 
@@ -939,59 +1065,6 @@
     background: var(--chat);
   }
 
-  .msg {
-    position: relative;
-    padding: 2px 48px 2px 72px;
-  }
-
-  .msg:hover {
-    background: color-mix(in srgb, var(--chat), #000 6%);
-  }
-
-  .msg p {
-    margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    color: var(--text);
-  }
-
-  .head {
-    display: flex;
-    margin-top: 17px;
-    padding-left: 16px;
-    gap: 16px;
-  }
-
-  .head .pic {
-    margin-top: 2px;
-  }
-
-  .meta {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .meta time {
-    font-size: 12px;
-    color: var(--faint);
-  }
-
-  .follow time {
-    position: absolute;
-    left: 0;
-    width: 72px;
-    top: 4px;
-    text-align: center;
-    font-size: 11px;
-    color: var(--faint);
-    visibility: hidden;
-  }
-
-  .follow:hover time {
-    visibility: visible;
-  }
-
   .end {
     height: 24px;
   }
@@ -1004,6 +1077,7 @@
   }
 
   .compose-row {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -1018,6 +1092,113 @@
 
   .attach:hover {
     color: var(--strong);
+  }
+
+  .emoji-btn {
+    margin-top: 9px;
+  }
+
+  .emoji-pop {
+    position: absolute;
+    right: 0;
+    bottom: 48px;
+    z-index: 6;
+  }
+
+  .replying {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 -16px;
+    padding: 4px 8px 4px 16px;
+    border-radius: var(--radius) var(--radius) 0 0;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--sidebar);
+  }
+
+  .suggest {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 6;
+    padding: 6px;
+    border-radius: var(--radius);
+    background: var(--sidebar);
+    box-shadow: 0 8px 24px #0006;
+  }
+
+  .suggest button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 4px;
+  }
+
+  .suggest button:hover,
+  .suggest button:first-child {
+    background: var(--hover);
+  }
+
+  .typing {
+    position: absolute;
+    left: 16px;
+    bottom: -20px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .typing strong {
+    color: var(--text);
+  }
+
+  .dots {
+    display: flex;
+    gap: 2px;
+    margin-right: 4px;
+  }
+
+  .dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: bounce 1.2s infinite;
+  }
+
+  .dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  @keyframes bounce {
+    30% {
+      transform: translateY(-3px);
+    }
+  }
+
+  .dm {
+    gap: 12px;
+    padding: 6px 8px;
+  }
+
+  .server-name.dm-title {
+    padding: 0 16px;
+  }
+
+  .dm-empty {
+    margin: 16px 8px;
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .pending {
@@ -1320,23 +1501,6 @@
     padding: 16px;
     text-align: center;
     color: var(--muted);
-  }
-
-  .pic,
-  .author {
-    display: block;
-    height: max-content;
-    border-radius: 50%;
-  }
-
-  .author {
-    border-radius: 0;
-    font-weight: 500;
-    color: var(--strong);
-  }
-
-  .author:hover {
-    text-decoration: underline;
   }
 
   .member {
