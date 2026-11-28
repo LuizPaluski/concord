@@ -109,6 +109,7 @@
 
   onMount(() => {
     load().then(rejoin).catch(notify)
+    spotify.configure(auth.session!.server)
     connect(false)
     if (settings.notify) askPermission()
     return () => {

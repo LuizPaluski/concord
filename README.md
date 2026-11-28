@@ -1,14 +1,88 @@
 # Concord
 
-Chat de texto, voz e compartilhamento de tela para um grupo pequeno de amigos.
+Chat de texto, voz e transmissão de tela para você e seus amigos, rodando no seu próprio servidor. Parecido com o Discord, mas os dados ficam com você e não tem nada pago.
 
-- `server/`: API e WebSocket em Go, SQLite num arquivo só.
-- `client/`: app desktop em Electron + Svelte. `client/audio/` é um programa Go que captura o som da tela pelo loopback por processo do Windows.
-- `deploy/`: Caddy (HTTPS), servidor Concord e LiveKit (voz e tela) via Docker Compose.
+*A self-hosted Discord alternative for small friend groups: text, voice, screen sharing, Windows app. AGPL-3.0.*
 
-Entrar só com convite. Enquanto não houver usuário, o servidor imprime um convite inicial no log. Depois disso, qualquer pessoa logada gera convites pelo botão no canto inferior esquerdo.
+![Chat do Concord](docs/screenshots/chat.png)
 
-## Rodando local
+## O que tem
+
+**Chat**
+- Grupos com canais de texto e de voz, entrada só por convite
+- Mensagens diretas
+- Responder, editar, apagar, reações com emoji e menções com @
+- Fotos e vídeos (até 100 MB), links clicáveis e enquetes
+- "Fulano está digitando…" e notificações na área de trabalho
+
+**Voz e tela**
+- Voz com supressão de ruído (RNNoise), que corta teclado e ventilador
+- Transmissão de tela em até 1440p 60 fps, com o som do jogo ou da janela, mesmo com fone USB
+- Câmera, com foco numa transmissão quando várias pessoas transmitem ao mesmo tempo
+- Apertar para falar, com tecla do teclado ou botão lateral do mouse, funcionando com o jogo aberto
+- Atalho global para mutar, volume por pessoa e soundboard por grupo
+- Assistir YouTube junto na call e ouvir Spotify junto (opcional, cada um com o próprio Premium)
+
+**Perfil e o resto**
+- Foto, banner (GIF também), cores, efeitos no nome e "sobre mim"
+- Status: online, ausente, não perturbe e invisível, com frase e "Jogando X" automático
+- 7 temas, entre eles claro, meia-noite, ameixa e oceano
+- Atualização automática: o aviso chega na hora em que sai versão nova
+
+| Transmissão | Enquete e status | Perfil |
+|---|---|---|
+| ![Transmissão](docs/screenshots/transmissao.png) | ![Enquete e status](docs/screenshots/enquete-status.png) | ![Perfil](docs/screenshots/perfil.png) |
+
+## Como usar
+
+O Concord tem duas partes: o **app**, que cada pessoa instala, e o **servidor**, que uma pessoa do grupo hospeda.
+
+1. Alguém do grupo sobe o servidor numa VPS (veja abaixo).
+2. Todo mundo baixa o app em [Releases](../../releases/latest) (`Concord-Instalador.exe`, Windows 10 ou 11).
+3. No app, cada um digita o endereço do servidor e entra com o convite que o dono gerou.
+
+O mesmo app funciona com qualquer servidor Concord. Ninguém precisa compilar nada.
+
+> O instalador não é assinado (certificado de assinatura é pago), então o Windows mostra o aviso "O Windows protegeu o computador" na primeira vez. Clique em **Mais informações** e em **Executar assim mesmo**. As atualizações seguintes não mostram o aviso.
+
+## Hospedando o servidor
+
+Precisa de uma VPS com Docker. Uma de 1 vCPU e 1 GB de RAM dá conta de um grupo pequeno. O que pesa é a banda de saída quando várias pessoas assistem uma transmissão: em 1080p60, cada espectador recebe uns 8 Mbps.
+
+```sh
+git clone https://github.com/LuizPaluski/concord.git
+cd concord/deploy
+cp .env.example .env
+nano .env                      # domínios e LIVEKIT_SECRET (openssl rand -hex 24)
+docker compose up -d --build
+docker compose logs concord    # mostra o convite inicial
+```
+
+Os dois domínios do `.env` precisam apontar para o IP da VPS. Sem domínio próprio, use o [sslip.io](https://sslip.io): `chat.SEU.IP.sslip.io` e `lk.SEU.IP.sslip.io` funcionam sem configurar nada. O HTTPS é automático (Caddy + Let's Encrypt).
+
+Libere no firewall da VPS e do provedor: `80/tcp`, `443/tcp`, `7881/tcp` e `7882/udp`.
+
+Quem usar o convite inicial vira dono do primeiro grupo. Depois, convites novos saem pelo menu do grupo, em **Convidar pessoas**.
+
+O servidor guarda um backup diário do banco em `/data/backups`, dentro do volume `concord`, e mantém 14 dias. Copie esses arquivos para fora da VPS de vez em quando.
+
+### Spotify (opcional)
+
+Para ligar o "ouvir junto":
+1. Crie um app em [developer.spotify.com](https://developer.spotify.com/dashboard) com a Redirect URI `http://127.0.0.1:43821/callback`, marcando Web API.
+2. Coloque o Client ID em `SPOTIFY_CLIENT_ID` no `.env` e reinicie o servidor.
+
+Enquanto o app do Spotify estiver em modo de desenvolvimento, só entram as contas cadastradas em **User Management**, no máximo 25.
+
+## Desenvolvimento
+
+Estrutura:
+- `server/`: API e WebSocket em Go, com SQLite num arquivo só.
+- `client/`: app desktop em Electron e Svelte 5.
+- `client/audio/`: programa Go que captura o som da tela pelo loopback por processo do Windows e lê o teclado para o apertar para falar.
+- `deploy/`: Caddy, servidor e [LiveKit](https://livekit.io) (voz e vídeo) no Docker Compose.
+
+Rodando local:
 
 ```sh
 docker run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp \
@@ -23,32 +97,17 @@ npm install && npm --prefix frontend install
 npm start
 ```
 
-No app, o servidor é `http://localhost:8080`.
+No app, o servidor é `http://localhost:8080`. Testes do servidor: `cd server && go test ./...`.
 
-## Produção
+Para gerar o instalador, rode `cd client && npm run dist`. Precisa de Go para compilar o `concord-audio.exe`, e sai em `client/release/`. O app procura atualização nas releases deste repositório. Num fork, troque `publish` em `client/package.json` e o endereço em `server/releases.go`. Mantenha o nome `Concord-Instalador.exe`: as versões antigas procuram exatamente esse arquivo.
 
-Na VPS, com Docker instalado:
+## Créditos
 
-```sh
-git clone <repo> concord && cd concord/deploy
-cp .env.example .env   # preencha os domínios e gere o LIVEKIT_SECRET
-docker compose up -d --build
-docker compose logs concord   # pega o convite inicial
-```
+- Sons de interface: [Kenney](https://kenney.nl/assets/interface-sounds), CC0
+- Som de tiro: Vincent Sevedge, [Gunshot sounds](https://opengameart.org/content/gunshot-sounds), CC-BY 3.0
+- Supressão de ruído: [RNNoise](https://jmvalin.ca/demo/rnnoise/) via [@sapphi-red/web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor)
+- Ícones: [Lucide](https://lucide.dev), ISC
 
-Os dois domínios precisam apontar para o IP da VPS. Sem domínio próprio, `chat.<ip>.sslip.io` e `lk.<ip>.sslip.io` funcionam sem configurar nada.
+## Licença
 
-Portas a liberar no firewall: `80/tcp`, `443/tcp`, `7881/tcp` e `7882/udp`.
-
-Backup é copiar o volume `concord` (um arquivo SQLite).
-
-## Gerando o instalador
-
-```sh
-cd client
-npm run dist
-```
-
-Precisa de Go para compilar o `concord-audio.exe`. Sai em `client/release/`: o `Concord-Instalador.exe` e o `latest.yml`.
-
-Para publicar, suba a versão em `client/package.json` e anexe os dois arquivos a uma release do GitHub com a tag `vX.Y.Z`. O app instalado acha a versão nova sozinho. O nome `Concord-Instalador.exe` não pode mudar: as versões antigas, ainda em Wails, procuram exatamente esse arquivo para migrar.
+[AGPL-3.0](LICENSE). Pode usar, modificar e hospedar à vontade. Se oferecer uma versão modificada para outras pessoas usarem pela internet, publique o código dela também.

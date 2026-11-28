@@ -1,7 +1,8 @@
 {
   "name": "concord",
   "productName": "Concord",
-  "version": "0.16.0",
+  "version": "0.16.1",
+  "license": "AGPL-3.0-only",
   "description": "Chat de texto, voz e tela entre amigos",
   "author": "LuizPaluski",
   "private": true,

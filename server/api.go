@@ -20,10 +20,11 @@ import (
 )
 
 type server struct {
-	db    *sql.DB
-	hub   *hub
-	lk    livekit
-	files string // pasta dos anexos
+	db      *sql.DB
+	hub     *hub
+	lk      livekit
+	files   string // pasta dos anexos
+	spotify string // Client ID do app do Spotify de quem hospeda; vazio esconde o recurso
 }
 
 type user struct {
@@ -40,6 +41,7 @@ type channel struct {
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/config", s.config)
 	mux.HandleFunc("POST /api/register", s.register)
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("GET /api/users", s.auth(s.listUsers))
@@ -366,6 +368,11 @@ func validStatus(st status) (status, bool) {
 	ok := slices.Contains([]string{"online", "idle", "dnd", "invisible"}, st.State) &&
 		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64
 	return st, ok
+}
+
+// config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.
+func (s *server) config(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]string{"spotifyClientId": s.spotify})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

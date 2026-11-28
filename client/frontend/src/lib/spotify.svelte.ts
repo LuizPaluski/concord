@@ -3,7 +3,6 @@ import { desktop } from './desktop'
 
 // "Ouvir junto": o Spotify não deixa capturar o áudio, então cada um toca no próprio
 // Spotify (Premium) e o Concord só repassa o que o anfitrião está ouvindo.
-const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined
 const REDIRECT = 'http://127.0.0.1:43821/callback'
 const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing'
 const KEY = 'concord.spotify'
@@ -22,7 +21,9 @@ const b64url = (bytes: ArrayBuffer) =>
     .replace(/=+$/, '')
 
 class Spotify {
-  available = !!desktop && !!CLIENT_ID
+  // O Client ID vem do servidor: cada um que hospeda o Concord usa o próprio app do Spotify.
+  available = $state(false)
+  #clientId = ''
   connected = $state(!!localStorage.getItem(KEY))
   jam = $state<Jam | null>(null)
   hosting = $state(false)
@@ -33,6 +34,12 @@ class Spotify {
   #applied: { uri: string; playing: boolean; position: number; at: number } | null = null
   #device = ''
 
+  async configure(server: string) {
+    const config: { spotifyClientId?: string } = await fetch(server + '/api/config').then((r) => (r.ok ? r.json() : {}), () => ({}))
+    this.#clientId = config.spotifyClientId ?? ''
+    this.available = !!desktop && !!this.#clientId
+  }
+
   async login() {
     this.error = ''
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)).buffer)
@@ -40,7 +47,7 @@ class Spotify {
     const state = crypto.randomUUID()
     const url = new URL('https://accounts.spotify.com/authorize')
     url.search = new URLSearchParams({
-      client_id: CLIENT_ID!,
+      client_id: this.#clientId,
       response_type: 'code',
       redirect_uri: REDIRECT,
       code_challenge_method: 'S256',
@@ -50,7 +57,7 @@ class Spotify {
     }).toString()
     const reply = await desktop!.spotifyLogin(url.toString())
     if (reply.error || reply.state !== state) throw new Error(reply.error === 'access_denied' ? 'login do Spotify cancelado' : 'login do Spotify falhou')
-    await this.#exchange({ grant_type: 'authorization_code', code: reply.code, redirect_uri: REDIRECT, client_id: CLIENT_ID!, code_verifier: verifier })
+    await this.#exchange({ grant_type: 'authorization_code', code: reply.code, redirect_uri: REDIRECT, client_id: this.#clientId, code_verifier: verifier })
   }
 
   logout() {
@@ -76,7 +83,7 @@ class Spotify {
   async #token() {
     let t: Tokens = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (!t) throw new Error('conecte o Spotify primeiro')
-    if (Date.now() > t.expires) t = await this.#exchange({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: CLIENT_ID! })
+    if (Date.now() > t.expires) t = await this.#exchange({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: this.#clientId })
     return t.access
   }
 

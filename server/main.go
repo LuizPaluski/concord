@@ -19,10 +19,11 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &server{
-		db:    db,
-		hub:   newHub(),
-		files: files,
-		lk:    livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
+		db:      db,
+		hub:     newHub(),
+		files:   files,
+		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
+		lk:      livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {
 		log.Fatal("defina LIVEKIT_URL, LIVEKIT_KEY e LIVEKIT_SECRET")

@@ -19,6 +19,7 @@ services:
       LIVEKIT_URL: wss://${LK_DOMAIN}
       LIVEKIT_KEY: ${LIVEKIT_KEY}
       LIVEKIT_SECRET: ${LIVEKIT_SECRET}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
     volumes:
       - concord:/data
 
