@@ -1,5 +1,5 @@
-import { AudioPresets, RemoteAudioTrack, Room, RoomEvent, Track } from 'livekit-client'
-import { api } from './api.svelte'
+import { AudioPresets, RemoteAudioTrack, Room, RoomEvent, Track, VideoPresets } from 'livekit-client'
+import { api, fileUrl } from './api.svelte'
 import { desktop } from './desktop'
 import { noiseFilter } from './noise'
 import { callSound, muteSound } from './notify'
@@ -39,6 +39,12 @@ class Voice {
   noiseError = $state('')
   speaking = $state<string[]>([])
   screens = $state.raw<Screen[]>([])
+  cameras = $state.raw<Record<string, Track>>({})
+  camera = $state(false)
+  // Apertar para falar: true enquanto a tecla está apertada.
+  talking = $state(false)
+  // Enquanto as configurações gravam a tecla do apertar para falar, a próxima tecla vai para cá.
+  keyCapture = $state<((vk: number) => void) | null>(null)
   // Quem está em destaque quando há mais de uma tela; vazio mostra todas lado a lado.
   focus = $state('')
   #room: Room | null = null
@@ -67,7 +73,13 @@ class Voice {
     await this.leave()
     this.connecting = true
     this.target = channel
-    const room = new Room({ adaptiveStream: true, dynacast: true })
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      audioCaptureDefaults: { deviceId: settings.micId || undefined },
+      audioOutput: { deviceId: settings.speakerId || undefined },
+      videoCaptureDefaults: { deviceId: settings.camId || undefined, resolution: VideoPresets.h720.resolution },
+    })
     this.#room = room
     room
       .on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
@@ -146,6 +158,33 @@ class Voice {
     this.muted = on || this.#mutedBeforeDeafen
     muteSound(on)
     await this.#applyMic()
+  }
+
+  // Troca o aparelho no meio da call; fora dela vale na próxima entrada.
+  async switchDevice(kind: MediaDeviceKind, id: string) {
+    await this.#room?.switchActiveDevice(kind, id || 'default')
+  }
+
+  setTalking(on: boolean) {
+    if (this.talking === on) return
+    this.talking = on
+    this.#applyMic().catch(() => {})
+  }
+
+  async toggleCamera() {
+    const lp = this.#room?.localParticipant
+    if (!lp) return
+    await lp.setCameraEnabled(!this.camera)
+    this.camera = lp.isCameraEnabled
+    this.#refresh()
+  }
+
+  playSound(file: string) {
+    if (this.deafened) return
+    const audio = new Audio(fileUrl(file))
+    audio.volume = settings.soundVolume / 100
+    if (settings.speakerId) audio.setSinkId(settings.speakerId).catch(() => {})
+    audio.play().catch(() => {})
   }
 
   // Reaplica volume e silêncio que eu defini para essa pessoa.
@@ -288,8 +327,13 @@ class Voice {
     this.#audio.querySelectorAll('audio').forEach((el) => (el.muted = on))
   }
 
+  applyMicNow() {
+    this.#applyMic().catch(() => {})
+  }
+
   async #applyMic() {
-    await this.#room?.localParticipant.setMicrophoneEnabled(!this.muted && !this.deafened)
+    const open = !this.muted && !this.deafened && (settings.voiceMode !== 'ptt' || this.talking)
+    await this.#room?.localParticipant.setMicrophoneEnabled(open)
     await this.#applyNoise()
   }
 
@@ -311,6 +355,13 @@ class Voice {
     const room = this.#room
     if (!room) return
     this.sharing = room.localParticipant.isScreenShareEnabled
+    const all = [room.localParticipant, ...room.remoteParticipants.values()]
+    this.cameras = Object.fromEntries(
+      all.flatMap((p) => {
+        const track = p.getTrackPublication(Track.Source.Camera)?.track
+        return track && !track.isMuted ? [[p.identity, track]] : []
+      }),
+    )
     this.screens = [room.localParticipant, ...room.remoteParticipants.values()].flatMap((p) => {
       const track = p.getTrackPublication(Track.Source.ScreenShare)?.track
       return track ? [{ id: p.identity, name: p.name || p.identity, track }] : []
@@ -325,6 +376,8 @@ class Voice {
     this.picking = false
     this.speaking = []
     this.screens = []
+    this.cameras = {}
+    this.camera = false
     this.#audio.replaceChildren()
   }
 }
@@ -332,6 +385,23 @@ class Voice {
 export const voice = new Voice()
 
 if (desktop) {
-  desktop.onMuteKey(() => voice.toggleMute().catch(() => {}))
-  desktop.setMuteKey(settings.muteKey)
+  const app = desktop
+  app.onMuteKey(() => voice.toggleMute().catch(() => {}))
+  app.setMuteKey(settings.muteKey)
+  app.onKeyEvent((down, vk) => {
+    if (voice.keyCapture) {
+      if (down) voice.keyCapture(vk)
+    } else if (settings.voiceMode === 'ptt' && vk === settings.pttKey) voice.setTalking(down)
+  })
+  $effect.root(() => {
+    $effect(() => {
+      app.watchKeys(settings.voiceMode === 'ptt' || !!voice.keyCapture)
+    })
+    // Trocar de modo no meio da call fecha ou abre o microfone na hora.
+    $effect(() => {
+      settings.voiceMode
+      voice.setTalking(false)
+      voice.applyMicNow()
+    })
+  })
 }

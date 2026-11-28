@@ -6,6 +6,7 @@
 //	concord-audio include <pid>   só o processo e os filhos dele
 //	concord-audio exclude <pid>   tudo menos o processo e os filhos dele
 //	concord-audio window <hwnd>   o processo dono da janela
+//	concord-audio keys            teclas e botões do mouse, para o apertar para falar
 package main
 
 import (
@@ -135,17 +136,24 @@ var handlerVtbl = [4]uintptr{
 var handler *completionHandler
 
 func main() {
+	// O Electron fecha a entrada padrão ao encerrar; sem isso o processo ficaria
+	// vivo para sempre enquanto nenhum som toca (ou nenhuma tecla é apertada).
+	go func() {
+		io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}()
+	if len(os.Args) == 2 && os.Args[1] == "keys" {
+		if err := watchKeys(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	mode, pid, err := parseArgs(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	// O Electron fecha a entrada padrão ao encerrar; sem isso o processo ficaria
-	// vivo para sempre enquanto nenhum som toca.
-	go func() {
-		io.Copy(io.Discard, os.Stdin)
-		os.Exit(0)
-	}()
 	if err := capture(mode, pid, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

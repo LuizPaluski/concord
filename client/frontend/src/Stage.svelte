@@ -85,7 +85,11 @@
       <div class="tiles" class:compact={joined && voice.screens.length > 0}>
         {#each members as p (p.name)}
           <div class="tile" role="listitem" class:speaking={voice.speaking.includes(p.name)} style:--h={hue(p.name)} oncontextmenu={(e) => onmenu(e, p.name)}>
-            <Avatar name={p.name} size={joined && voice.screens.length ? 44 : 80} />
+            {#if voice.cameras[p.name]}
+              <video class="cam" use:attach={voice.cameras[p.name]} autoplay playsinline muted></video>
+            {:else}
+              <Avatar name={p.name} size={joined && voice.screens.length ? 44 : 80} />
+            {/if}
             <span class="label"><Name name={p.name} /> <VoiceStatus {p} /></span>
           </div>
         {/each}
@@ -102,6 +106,9 @@
     {#if joined}
       <button class="round" class:off={voice.muted} title={voice.muted ? 'Ativar microfone' : 'Silenciar'} onclick={() => voice.toggleMute().catch(onerror)}>
         <Icon name={voice.muted ? 'micOff' : 'mic'} size={22} />
+      </button>
+      <button class="round" class:on={voice.camera} title={voice.camera ? 'Desligar câmera' : 'Ligar câmera'} onclick={() => voice.toggleCamera().catch(onerror)}>
+        <Icon name="camera" size={22} />
       </button>
       <button class="round" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(onerror)}>
         <Icon name="screen" size={22} />
@@ -303,6 +310,16 @@
     outline: 2px solid transparent;
     outline-offset: -2px;
     transition: outline-color 0.15s;
+  }
+
+  .cam {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    object-fit: cover;
+    border-radius: inherit;
   }
 
   .tile.speaking {

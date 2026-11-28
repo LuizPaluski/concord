@@ -105,6 +105,15 @@ CREATE TABLE dm_members (
 	PRIMARY KEY (channel_id, user_id)
 );
 `,
+	`
+CREATE TABLE sounds (
+	id INTEGER PRIMARY KEY,
+	server_id INTEGER NOT NULL REFERENCES servers(id),
+	name TEXT NOT NULL,
+	file_id TEXT NOT NULL REFERENCES files(id),
+	user_id INTEGER NOT NULL REFERENCES users(id)
+);
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

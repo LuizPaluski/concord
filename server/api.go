@@ -68,6 +68,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
+	mux.HandleFunc("GET /api/servers/{id}/sounds", s.auth(s.listSounds))
+	mux.HandleFunc("POST /api/servers/{id}/sounds", s.auth(s.addSound))
+	mux.HandleFunc("DELETE /api/sounds/{id}", s.auth(s.deleteSound))
 	// Rotas da 0.5.0, até todo mundo atualizar.
 	mux.HandleFunc("GET /api/channels", s.auth(s.legacyChannels))
 	mux.HandleFunc("POST /api/invites", s.auth(s.legacyInvite))
@@ -314,6 +317,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 		var ev struct {
 			Type  string          `json:"type"`
 			State json.RawMessage `json:"state"`
+			Sound int64           `json:"sound"`
 			voiceState
 		}
 		if err := wsjson.Read(ctx, conn, &ev); err != nil {
@@ -328,6 +332,8 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.hub.shareJam(c, ev.State)
 		case "typing":
 			s.typing(c.user, ev.Channel)
+		case "sound":
+			s.playSound(c, ev.Sound)
 		}
 	}
 }

@@ -43,8 +43,9 @@ export function gunshot() {
   for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.07))
   const src = ctx.createBufferSource()
   src.buffer = noise
+  const level = settings.soundVolume / 100
   const crack = ctx.createGain()
-  crack.gain.value = 0.9
+  crack.gain.value = 0.9 * level
   src.connect(crack).connect(ctx.destination)
   src.start(t)
 
@@ -52,7 +53,7 @@ export function gunshot() {
   const gain = ctx.createGain()
   boom.frequency.setValueAtTime(120, t)
   boom.frequency.exponentialRampToValueAtTime(40, t + 0.25)
-  gain.gain.setValueAtTime(0.8, t)
+  gain.gain.setValueAtTime(Math.max(0.0001, 0.8 * level), t)
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
   boom.connect(gain).connect(ctx.destination)
   boom.start(t)

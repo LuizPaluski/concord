@@ -8,6 +8,7 @@
   import { voice } from './lib/voice.svelte'
   import Icon from './lib/Icon.svelte'
   import ProfileCard from './ProfileCard.svelte'
+  import VoiceDevices from './VoiceDevices.svelte'
 
   let { onclose, onerror }: { onclose: () => void; onerror: (err: unknown) => void } = $props()
 
@@ -204,6 +205,8 @@
       </div>
     {:else if tab === 'voz'}
       <h2>Voz e vídeo</h2>
+      <VoiceDevices />
+      <h3>Microfone</h3>
       <section>
         <label class="row">
           <span>

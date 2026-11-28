@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('desktop', {
     return ipcRenderer.invoke('screen:audio-stop')
   },
   setMuteKey: (accelerator) => ipcRenderer.invoke('hotkey:set', accelerator),
+  watchKeys: (on) => ipcRenderer.invoke('keys:watch', on),
+  onKeyEvent: (fn) => ipcRenderer.on('keys:event', (_, down, vk) => fn(down, vk)),
   onMuteKey: (fn) => ipcRenderer.on('hotkey:mute', () => fn()),
   spotifyLogin: (url) => ipcRenderer.invoke('spotify:login', url),
   spotifyToken: (form) => ipcRenderer.invoke('spotify:token', form),

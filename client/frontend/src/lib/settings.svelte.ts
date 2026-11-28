@@ -26,6 +26,14 @@ type Settings = {
   hideTiles: boolean
   // Atalho no formato do Electron (ex.: "Ctrl+Shift+M"); vazio é sem atalho.
   muteKey: string
+  micId: string
+  speakerId: string
+  camId: string
+  // Apertar para falar: tecla virtual do Windows (vk) e o nome mostrado na tela.
+  voiceMode: 'voice' | 'ptt'
+  pttKey: number
+  pttLabel: string
+  soundVolume: number
 }
 
 export type Listen = { volume: number; muted: boolean; screenVolume: number; screenMuted: boolean }
@@ -43,6 +51,13 @@ export const settings = $state<Settings>({
   listen: {},
   hideTiles: false,
   muteKey: '',
+  micId: '',
+  speakerId: '',
+  camId: '',
+  voiceMode: 'voice',
+  pttKey: 0,
+  pttLabel: '',
+  soundVolume: 60,
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 })
 

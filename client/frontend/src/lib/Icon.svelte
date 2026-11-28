@@ -26,6 +26,8 @@
     pencil: 'M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5ZM15 5l4 4',
     at: 'M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8',
     message: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+    camera: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z',
+    music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
     plusCircle: 'M12 8v8M8 12h8M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0',
   }
   export type IconName = keyof typeof paths

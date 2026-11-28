@@ -151,6 +151,37 @@ ipcMain.handle('screen:audio-start', (_, id) => {
 
 ipcMain.handle('screen:audio-stop', stopScreenAudio)
 
+// Apertar para falar: o concord-audio lê teclas e botões do mouse do Windows inteiro,
+// porque o atalho global do Electron não avisa quando a tecla é solta.
+let keyHelper = null
+
+function watchKeys(on) {
+  if (!on) {
+    keyHelper?.stdin.end()
+    keyHelper = null
+    return
+  }
+  if (keyHelper) return
+  const helper = spawn(AUDIO_HELPER, ['keys'], { windowsHide: true })
+  keyHelper = helper
+  let pending = ''
+  helper.stdout.setEncoding('utf8')
+  helper.stdout.on('data', (chunk) => {
+    pending += chunk
+    let end
+    while ((end = pending.indexOf('\n')) >= 0) {
+      const [kind, vk] = pending.slice(0, end).split(' ')
+      pending = pending.slice(end + 1)
+      send('keys:event', kind === 'd', Number(vk))
+    }
+  })
+  helper.on('exit', () => keyHelper === helper && (keyHelper = null))
+  helper.on('error', () => keyHelper === helper && (keyHelper = null))
+}
+
+ipcMain.handle('keys:watch', (_, on) => watchKeys(on))
+app.on('before-quit', () => watchKeys(false))
+
 // Atalho global de mutar: funciona com o jogo em primeiro plano. O Windows entrega a
 // combinação só para o Concord, então ela deixa de chegar nos outros programas.
 ipcMain.handle('hotkey:set', (_, accelerator) => {

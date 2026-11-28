@@ -17,6 +17,7 @@
   import Settings from './Settings.svelte'
   import SourcePicker from './SourcePicker.svelte'
   import Stage from './Stage.svelte'
+  import Soundboard from './Soundboard.svelte'
   import SpotifyBar from './SpotifyBar.svelte'
   import StreamPreview from './StreamPreview.svelte'
   import VoiceUserMenu from './VoiceUserMenu.svelte'
@@ -62,13 +63,14 @@
   let modal = $state<'settings' | 'server' | 'add' | null>(null)
   let menu = $state(false)
   let card = $state<{ name: string; x: number; y: number } | null>(null)
+  let board = $state(false)
   let listenMenu = $state<{ name: string; x: number; y: number } | null>(null)
   let preview = $state<{ name: string; x: number; y: number } | null>(null)
   let showMembers = $state(true)
   let scroller = $state<HTMLElement>()
   // Rótulo da call atual, que pode ser de outro grupo que não o aberto.
   let voiceWhere = $state('')
-  let voiceServer = 0
+  let voiceServer = $state(0)
 
   const guild = $derived(guilds.find((g) => g.id === serverId))
   const owner = $derived(guild?.owner === me.id)
@@ -198,6 +200,7 @@
     else if (ev.type === 'server') serverChanged(ev.id).catch(notify)
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
+    else if (ev.type === 'sound') voice.playSound(ev.file)
     else if (ev.type === 'spotify') spotify.onJam(ev.jam)
     else if (ev.type === 'release') window.dispatchEvent(new Event('concord:release'))
     else if (ev.type === 'message-edit') {
@@ -449,7 +452,7 @@
       .join('')
 </script>
 
-<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
+<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false), (board = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
 
 <div class="shell" class:no-members={!showMembers || current?.kind !== 'text' || serverId === 0}>
   <nav class="rail" aria-label="Grupos">
@@ -562,8 +565,22 @@
         <button class="icon-btn" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(notify)}>
           <Icon name="screen" size={20} />
         </button>
+        <button class="icon-btn" class:on={voice.camera} title={voice.camera ? 'Desligar câmera' : 'Ligar câmera'} onclick={() => voice.toggleCamera().catch(notify)}>
+          <Icon name="camera" size={20} />
+        </button>
+        <button class="icon-btn" class:on={board} title="Soundboard" onclick={(e) => (e.stopPropagation(), (board = !board))}><Icon name="music" size={20} /></button>
         {#if guilds.find((g) => g.id === voiceServer)?.owner === me.id}
           <button class="icon-btn" title="Tiro (toca para a call toda)" onclick={shoot}><Icon name="target" size={20} /></button>
+        {/if}
+        {#if board && voiceServer}
+          <div class="board-pop">
+            <Soundboard
+              server={voiceServer}
+              owner={guilds.find((g) => g.id === voiceServer)?.owner === me.id}
+              onplay={(id) => ws?.send(JSON.stringify({ type: 'sound', sound: id }))}
+              onerror={notify}
+            />
+          </div>
         {/if}
         <button class="icon-btn" title="Desconectar" onclick={() => voice.leave()}><Icon name="leave" size={20} /></button>
       </div>
@@ -899,7 +916,15 @@
     box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--green);
   }
 
+  .board-pop {
+    position: absolute;
+    left: 8px;
+    bottom: calc(100% + 8px);
+    z-index: 8;
+  }
+
   .voice-panel {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 2px;

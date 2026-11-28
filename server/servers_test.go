@@ -424,3 +424,46 @@ func TestMensagensEConversaDireta(t *testing.T) {
 	h.call("GET", "/api/servers", ana.Token, nil, 200, nil)
 	h.call("POST", "/api/login", "", credentials{Name: "ana", Password: "nova-senha"}, 200, nil)
 }
+
+func TestSoundboard(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), bytes.Repeat([]byte{0}, 64)...)
+	var a attachment
+	json.Unmarshal(h.raw("POST", "/api/files?name=buzina.wav", ana.Token, wav, 200), &a)
+	var x sound
+	h.call("POST", "/api/servers/1/sounds", ana.Token, sound{Name: "buzina", File: a.ID}, 200, &x)
+	var list []sound
+	h.call("GET", "/api/servers/1/sounds", ana.Token, nil, 200, &list)
+	if len(list) != 1 || list[0].Name != "buzina" || list[0].Owner != "ana" {
+		t.Fatalf("lista de sons errada: %+v", list)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+ana.Token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	wsjson.Write(ctx, conn, map[string]any{"type": "voice", "channel": chans[1].ID})
+	wsjson.Write(ctx, conn, map[string]any{"type": "sound", "sound": x.ID})
+	for {
+		var ev map[string]any
+		if err := wsjson.Read(ctx, conn, &ev); err != nil {
+			t.Fatal(err)
+		}
+		if ev["type"] == "sound" {
+			if ev["file"] != a.ID {
+				t.Fatalf("som errado: %v", ev)
+			}
+			break
+		}
+	}
+	h.call("DELETE", "/api/sounds/"+itoa(x.ID), ana.Token, nil, 204, nil)
+}

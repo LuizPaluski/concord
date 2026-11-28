@@ -24,7 +24,7 @@ type attachment struct {
 
 const maxFile = 100 << 20
 
-var fileMIME = append([]string{"video/mp4", "video/webm"}, imageMIME...)
+var fileMIME = append(append([]string{"video/mp4", "video/webm"}, imageMIME...), soundMIME...)
 
 func (s *server) uploadFile(w http.ResponseWriter, r *http.Request, u user) {
 	name := strings.TrimSpace(filepath.Base(r.URL.Query().Get("name")))
@@ -48,7 +48,7 @@ func (s *server) uploadFile(w http.ResponseWriter, r *http.Request, u user) {
 	n, _ := tmp.ReadAt(head, 0)
 	a := attachment{ID: rand.Text(), Mime: http.DetectContentType(head[:n]), Name: name, Size: size}
 	if !slices.Contains(fileMIME, a.Mime) {
-		http.Error(w, "só foto (PNG, JPEG, GIF, WebP) ou vídeo (MP4, WebM)", http.StatusBadRequest)
+		http.Error(w, "só foto (PNG, JPEG, GIF, WebP), vídeo (MP4, WebM) ou áudio (MP3, WAV, OGG)", http.StatusBadRequest)
 		return
 	}
 	if err := tmp.Close(); err != nil {

@@ -5,12 +5,14 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"time"
 )
 
 type client struct {
-	user  user
-	voice voiceState
-	send  chan []byte
+	user      user
+	voice     voiceState
+	send      chan []byte
+	lastSound time.Time
 }
 
 // voiceState é o que o cliente conta de si na call; Channel 0 é fora de call.
@@ -107,6 +109,17 @@ func (h *hub) endJamLocked(c *client, channel int64) {
 		delete(h.jams, channel)
 		h.sendVoiceLocked(channel, map[string]any{"type": "spotify", "jam": nil})
 	}
+}
+
+// soundAllowed segura o soundboard em um som por intervalo por pessoa.
+func (h *hub) soundAllowed(c *client, every time.Duration) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if time.Since(c.lastSound) < every {
+		return false
+	}
+	c.lastSound = time.Now()
+	return true
 }
 
 func (h *hub) voiceOf(c *client) int64 {

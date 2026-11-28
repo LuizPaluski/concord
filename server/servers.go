@@ -195,6 +195,7 @@ func (s *server) deleteServer(w http.ResponseWriter, r *http.Request, u user) {
 	for _, q := range []string{
 		`DELETE FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE server_id = ?)`,
 		`DELETE FROM channels WHERE server_id = ?`,
+		`DELETE FROM sounds WHERE server_id = ?`,
 		`DELETE FROM invites WHERE server_id = ?`,
 		`DELETE FROM members WHERE server_id = ?`,
 		`DELETE FROM servers WHERE id = ?`,
