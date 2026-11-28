@@ -2,7 +2,7 @@ import { AudioPresets, RemoteAudioTrack, Room, RoomEvent, Track, VideoPresets } 
 import { api, fileUrl } from './api.svelte'
 import { desktop } from './desktop'
 import { noiseFilter } from './noise'
-import { callSound, muteSound } from './notify'
+import { callSound, muteSound, screenSound } from './notify'
 import { DEFAULT_LISTEN, RESOLUTIONS, settings } from './settings.svelte'
 
 // Bits por pixel por quadro estimado a partir de presets comuns (1080p60 dá ~8,7 Mbps).
@@ -362,10 +362,13 @@ class Voice {
         return track && !track.isMuted ? [[p.identity, track]] : []
       }),
     )
+    const before = this.screens.length
     this.screens = [room.localParticipant, ...room.remoteParticipants.values()].flatMap((p) => {
       const track = p.getTrackPublication(Track.Source.ScreenShare)?.track
       return track ? [{ id: p.identity, name: p.name || p.identity, track }] : []
     })
+    // Som quando alguém (inclusive eu) começa ou para de transmitir na call.
+    if (this.screens.length !== before) screenSound(this.screens.length > before)
   }
 
   #reset() {

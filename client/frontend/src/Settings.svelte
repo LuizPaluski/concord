@@ -2,7 +2,7 @@
   import { api, auth, logout, people, uploadImage, type Effect, type Profile } from './lib/api.svelte'
   import { desktop } from './lib/desktop'
   import { accelerator } from './lib/hotkey'
-  import { askPermission } from './lib/notify'
+  import { askPermission, play, type Sound } from './lib/notify'
   import { spotify } from './lib/spotify.svelte'
   import { FRAME_RATES, RESOLUTIONS, THEMES, settings } from './lib/settings.svelte'
   import { voice } from './lib/voice.svelte'
@@ -44,6 +44,17 @@
       passMsg = (err as Error).message
     }
   }
+
+  const SOUNDS: [Sound, string][] = [
+    ['entrou', 'Alguém entrou'],
+    ['saiu', 'Alguém saiu'],
+    ['mutou', 'Mutou'],
+    ['desmutou', 'Desmutou'],
+    ['tela-on', 'Começou a transmitir'],
+    ['tela-off', 'Parou de transmitir'],
+    ['mensagem', 'Mensagem'],
+    ['tiro', 'Tiro'],
+  ]
 
   let capturing = $state(false)
   let keyError = $state('')
@@ -219,11 +230,17 @@
         <label class="row">
           <span>
             <strong>Sons da call</strong>
-            <small>Toca um som quando alguém entra ou sai da call e quando você muta ou desmuta.</small>
+            <small>Toca um som quando alguém entra ou sai da call, transmite a tela e quando você muta ou desmuta.</small>
           </span>
           <input type="checkbox" class="switch" bind:checked={settings.callSound} />
         </label>
       </section>
+      <h3>Ouvir os sons</h3>
+      <div class="sound-test">
+        {#each SOUNDS as [name, label] (name)}
+          <button onclick={() => play(name, name === 'tiro' ? settings.soundVolume / 100 : 0.45)}>{label}</button>
+        {/each}
+      </div>
       {#if desktop}
         <h3>Atalhos</h3>
         <section>
@@ -662,6 +679,28 @@
     margin-top: 8px;
     font-size: 13px;
     color: var(--muted);
+  }
+
+  .sound-test {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 0 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sound-test button {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    background: var(--rail);
+  }
+
+  .sound-test button:hover {
+    background: var(--accent);
+    color: #fff;
   }
 
   .keys {

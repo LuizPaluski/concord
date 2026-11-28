@@ -1,0 +1,6 @@
+Sons de interface (entrou, saiu, mutou, desmutou, tela-on, tela-off, mensagem):
+  Kenney, "Interface Sounds", CC0 1.0. https://kenney.nl/assets/interface-sounds
+
+Tiro (primeiro disparo de cz.wav, cortado e em mono):
+  Vincent Sevedge, pacote "Gunshot sounds", Creative Commons Attribution 3.0.
+  https://opengameart.org/content/gunshot-sounds
