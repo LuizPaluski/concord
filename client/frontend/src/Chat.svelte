@@ -597,27 +597,29 @@
           <strong class:connecting={voice.connecting}>{voice.connecting ? 'Conectando…' : 'Voz conectada'}</strong>
           <small>{voiceWhere}</small>
         </div>
-        <button class="icon-btn" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(notify)}>
-          <Icon name="screen" size={20} />
-        </button>
-        <button class="icon-btn" class:on={voice.camera} title={voice.camera ? 'Desligar câmera' : 'Ligar câmera'} onclick={() => voice.toggleCamera().catch(notify)}>
-          <Icon name="camera" size={20} />
-        </button>
-        <button class="icon-btn" class:on={board} title="Soundboard" onclick={(e) => (e.stopPropagation(), (board = !board))}><Icon name="music" size={20} /></button>
-        {#if guilds.find((g) => g.id === voiceServer)?.owner === me.id}
-          <button class="icon-btn" title="Tiro (toca para a call toda)" onclick={shoot}><Icon name="target" size={20} /></button>
-        {/if}
-        {#if board && voiceServer}
-          <div class="board-pop">
-            <Soundboard
-              server={voiceServer}
-              owner={guilds.find((g) => g.id === voiceServer)?.owner === me.id}
-              onplay={(id) => ws?.send(JSON.stringify({ type: 'sound', sound: id }))}
-              onerror={notify}
-            />
-          </div>
-        {/if}
         <button class="icon-btn" title="Desconectar" onclick={() => voice.leave()}><Icon name="leave" size={20} /></button>
+        <div class="voice-actions">
+          <button class="icon-btn" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(notify)}>
+            <Icon name="screen" size={20} />
+          </button>
+          <button class="icon-btn" class:on={voice.camera} title={voice.camera ? 'Desligar câmera' : 'Ligar câmera'} onclick={() => voice.toggleCamera().catch(notify)}>
+            <Icon name="camera" size={20} />
+          </button>
+          <button class="icon-btn" class:on={board} title="Soundboard" onclick={(e) => (e.stopPropagation(), (board = !board))}><Icon name="music" size={20} /></button>
+          {#if guilds.find((g) => g.id === voiceServer)?.owner === me.id}
+            <button class="icon-btn" title="Tiro (toca para a call toda)" onclick={shoot}><Icon name="target" size={20} /></button>
+          {/if}
+          {#if board && voiceServer}
+            <div class="board-pop">
+              <Soundboard
+                server={voiceServer}
+                owner={guilds.find((g) => g.id === voiceServer)?.owner === me.id}
+                onplay={(id) => ws?.send(JSON.stringify({ type: 'sound', sound: id }))}
+                onerror={notify}
+              />
+            </div>
+          {/if}
+        </div>
       </div>
     {/if}
 
@@ -988,11 +990,31 @@
   .voice-panel {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
     padding: 8px;
     background: var(--panel);
     border-bottom: 1px solid #ffffff0f;
+  }
+
+  /* Os botões da call ficam numa fileira própria para não espremer o "Voz conectada". */
+  .voice-actions {
+    display: flex;
+    flex-basis: 100%;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .voice-actions .icon-btn {
+    flex: 1;
+    height: 32px;
+    border-radius: 6px;
+    background: var(--hover);
+  }
+
+  .voice-actions .icon-btn:hover {
+    background: var(--active);
   }
 
   .voice-status {
