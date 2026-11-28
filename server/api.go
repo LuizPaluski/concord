@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +66,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/messages/{id}", s.auth(s.editMessage))
 	mux.HandleFunc("DELETE /api/messages/{id}", s.auth(s.deleteMessage))
 	mux.HandleFunc("POST /api/messages/{id}/reactions", s.auth(s.react))
+	mux.HandleFunc("POST /api/messages/{id}/vote", s.auth(s.vote))
+	mux.HandleFunc("POST /api/channels/{id}/polls", s.auth(s.createPoll))
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
@@ -315,9 +318,10 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		var ev struct {
-			Type  string          `json:"type"`
-			State json.RawMessage `json:"state"`
-			Sound int64           `json:"sound"`
+			Type   string          `json:"type"`
+			State  json.RawMessage `json:"state"`
+			Sound  int64           `json:"sound"`
+			Status status          `json:"presence"`
 			voiceState
 		}
 		if err := wsjson.Read(ctx, conn, &ev); err != nil {
@@ -330,10 +334,16 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.shot(c)
 		case "spotify":
 			s.hub.shareJam(c, ev.State)
+		case "watch":
+			s.hub.shareWatch(c, ev.State)
 		case "typing":
 			s.typing(c.user, ev.Channel)
 		case "sound":
 			s.playSound(c, ev.Sound)
+		case "status":
+			if st, ok := validStatus(ev.Status); ok {
+				s.hub.setStatus(c, st)
+			}
 		}
 	}
 }
@@ -349,6 +359,13 @@ func (s *server) shot(c *client) {
 		return
 	}
 	s.hub.sendVoice(channel, map[string]any{"type": "shot", "from": c.user.Name})
+}
+
+func validStatus(st status) (status, bool) {
+	st.Text, st.Game = strings.TrimSpace(st.Text), strings.TrimSpace(st.Game)
+	ok := slices.Contains([]string{"online", "idle", "dnd", "invisible"}, st.State) &&
+		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64
+	return st, ok
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

@@ -34,6 +34,8 @@ type Settings = {
   pttKey: number
   pttLabel: string
   soundVolume: number
+  status: 'online' | 'idle' | 'dnd' | 'invisible'
+  statusText: string
 }
 
 export type Listen = { volume: number; muted: boolean; screenVolume: number; screenMuted: boolean }
@@ -58,6 +60,8 @@ export const settings = $state<Settings>({
   pttKey: 0,
   pttLabel: '',
   soundVolume: 60,
+  status: 'online',
+  statusText: '',
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 })
 

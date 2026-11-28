@@ -22,7 +22,7 @@ function tone(notes: [number, number, number?][], volume = 0.12) {
 }
 
 export function ping() {
-  if (settings.sound) tone([[880, 0, 1320]])
+  if (settings.sound && settings.status !== 'dnd') tone([[880, 0, 1320]])
 }
 
 export function callSound(kind: 'join' | 'leave') {
@@ -61,7 +61,7 @@ export function gunshot() {
 }
 
 export function showNotification(title: string, body: string, onclick: () => void) {
-  if (!settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return
+  if (!settings.notify || settings.status === 'dnd' || !('Notification' in window) || Notification.permission !== 'granted') return
   const n = new Notification(title, { body, silent: true })
   n.onclick = () => {
     window.focus()

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, powerMonitor, protocol, session, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { spawn } = require('node:child_process')
 const http = require('node:http')
@@ -79,6 +79,12 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString())
   })
 
+  // O player embutido do YouTube recusa tocar (erro 153) sem Referer, e páginas app:// não mandam um.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube.com/*'] }, (details, done) => {
+    details.requestHeaders.Referer = 'https://concord.app/'
+    done({ requestHeaders: details.requestHeaders })
+  })
+  watchPresence()
   session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(ALLOWED.includes(permission)))
   session.defaultSession.setPermissionCheckHandler((_, permission) => ALLOWED.includes(permission))
 
@@ -150,6 +156,83 @@ ipcMain.handle('screen:audio-start', (_, id) => {
 })
 
 ipcMain.handle('screen:audio-stop', stopScreenAudio)
+
+// "Jogando X": olha os processos abertos atrás de jogos conhecidos, e marca ausente depois de 10 min parado.
+const GAMES = {
+  'valorant-win64-shipping.exe': 'Valorant',
+  'cs2.exe': 'Counter-Strike 2',
+  'league of legends.exe': 'League of Legends',
+  'fortniteclient-win64-shipping.exe': 'Fortnite',
+  'rocketleague.exe': 'Rocket League',
+  'gta5.exe': 'GTA V',
+  'gta5_enhanced.exe': 'GTA V',
+  'minecraft.windows.exe': 'Minecraft',
+  'robloxplayerbeta.exe': 'Roblox',
+  'r5apex.exe': 'Apex Legends',
+  'r5apex_dx12.exe': 'Apex Legends',
+  'overwatch.exe': 'Overwatch 2',
+  'dota2.exe': 'Dota 2',
+  'eldenring.exe': 'Elden Ring',
+  'cyberpunk2077.exe': 'Cyberpunk 2077',
+  'rdr2.exe': 'Red Dead Redemption 2',
+  'fc25.exe': 'EA FC 25',
+  'fc26.exe': 'EA FC 26',
+  'rainbowsix.exe': 'Rainbow Six Siege',
+  'rainbowsix_vulkan.exe': 'Rainbow Six Siege',
+  'tslgame.exe': 'PUBG',
+  'destiny2.exe': 'Destiny 2',
+  'warframe.x64.exe': 'Warframe',
+  'rustclient.exe': 'Rust',
+  'deadbydaylight-win64-shipping.exe': 'Dead by Daylight',
+  'marvel-win64-shipping.exe': 'Marvel Rivals',
+  'fallguys_client_game.exe': 'Fall Guys',
+  'among us.exe': 'Among Us',
+  'terraria.exe': 'Terraria',
+  'stardew valley.exe': 'Stardew Valley',
+  'palworld-win64-shipping.exe': 'Palworld',
+  'hogwartslegacy.exe': 'Hogwarts Legacy',
+  'bg3.exe': "Baldur's Gate 3",
+  'bg3_dx11.exe': "Baldur's Gate 3",
+  'lethal company.exe': 'Lethal Company',
+  'phasmophobia.exe': 'Phasmophobia',
+  'helldivers2.exe': 'Helldivers 2',
+  'cod.exe': 'Call of Duty',
+  'valheim.exe': 'Valheim',
+  'efootball.exe': 'eFootball',
+  'discovery.exe': 'The Finals',
+  'repo.exe': 'R.E.P.O.',
+  'deltaforceclient-win64-shipping.exe': 'Delta Force',
+  'wuthering waves.exe': 'Wuthering Waves',
+  'genshinimpact.exe': 'Genshin Impact',
+  'zenlesszonezero.exe': 'Zenless Zone Zero',
+  'pathofexile_x64steam.exe': 'Path of Exile',
+  'pathofexile2.exe': 'Path of Exile 2',
+  'factorio.exe': 'Factorio',
+  'sekiro.exe': 'Sekiro',
+  'monsterhunterwilds.exe': 'Monster Hunter Wilds',
+}
+let lastGame = ''
+let lastIdle = false
+
+function watchPresence() {
+  const tick = () => {
+    const idle = powerMonitor.getSystemIdleTime() >= 600
+    if (idle !== lastIdle) send('presence:idle', (lastIdle = idle))
+    const list = spawn('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true })
+    let out = ''
+    list.stdout.on('data', (d) => (out += d))
+    list.on('close', () => {
+      const names = out.split('\n').map((line) => line.split('","')[0].replace(/^"/, '').toLowerCase())
+      const game = names.map((n) => GAMES[n]).find(Boolean) ?? ''
+      if (game !== lastGame) send('presence:game', (lastGame = game))
+    })
+    list.on('error', () => {})
+  }
+  tick()
+  setInterval(tick, 20_000)
+}
+
+ipcMain.handle('presence:current', () => ({ game: lastGame, idle: lastIdle }))
 
 // Apertar para falar: o concord-audio lê teclas e botões do mouse do Windows inteiro,
 // porque o atalho global do Electron não avisa quando a tecla é solta.

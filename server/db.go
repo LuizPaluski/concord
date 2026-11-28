@@ -114,6 +114,15 @@ CREATE TABLE sounds (
 	user_id INTEGER NOT NULL REFERENCES users(id)
 );
 `,
+	`
+ALTER TABLE messages ADD COLUMN poll TEXT;
+CREATE TABLE poll_votes (
+	message_id INTEGER NOT NULL,
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	option INTEGER NOT NULL,
+	PRIMARY KEY (message_id, user_id)
+);
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

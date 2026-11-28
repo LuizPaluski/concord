@@ -28,6 +28,8 @@
     message: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
     camera: 'M23 7l-7 5 7 5V7zM1 5h15v14H1z',
     music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+    chart: 'M3 3v18h18M7 16v-4M12 16V8M17 16v-7',
+    play: 'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M10 8l6 4-6 4z',
     plusCircle: 'M12 8v8M8 12h8M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0',
   }
   export type IconName = keyof typeof paths

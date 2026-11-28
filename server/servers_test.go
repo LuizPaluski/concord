@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -466,4 +467,73 @@ func TestSoundboard(t *testing.T) {
 		}
 	}
 	h.call("DELETE", "/api/sounds/"+itoa(x.ID), ana.Token, nil, 204, nil)
+}
+
+func TestEnqueteEStatus(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	polls := "/api/channels/" + itoa(chans[0].ID) + "/polls"
+
+	h.call("POST", polls, ana.Token, storedPoll{"só uma?", []string{"a"}}, 400, nil)
+	var m message
+	h.call("POST", polls, ana.Token, storedPoll{"Jogo de hoje?", []string{"Valorant", " ", "CS2", "LoL"}}, 200, &m)
+	if len(m.Poll.Options) != 3 {
+		t.Fatalf("opção vazia devia sumir: %+v", m.Poll)
+	}
+	vote := "/api/messages/" + itoa(m.ID) + "/vote"
+	h.call("POST", vote, ana.Token, map[string]int{"option": 0}, 204, nil)
+	h.call("POST", vote, beto.Token, map[string]int{"option": 0}, 204, nil)
+	h.call("POST", vote, beto.Token, map[string]int{"option": 1}, 204, nil)
+	h.call("POST", vote, ana.Token, map[string]int{"option": 0}, 204, nil)
+	h.call("POST", vote, ana.Token, map[string]int{"option": 9}, 400, nil)
+	var msgs []message
+	h.call("GET", "/api/channels/"+itoa(chans[0].ID)+"/messages", ana.Token, nil, 200, &msgs)
+	o := msgs[0].Poll.Options
+	if len(o[0].Votes) != 0 || len(o[1].Votes) != 1 || o[1].Votes[0] != "beto" {
+		t.Fatalf("votos errados: %+v", o)
+	}
+
+	// Status: invisível some da lista fora da call; frase e jogo aparecem.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(token string) *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	a, b := dial(ana.Token), dial(beto.Token)
+	presenceOf := func(want func([]presence) bool) {
+		for {
+			var ev struct {
+				Type  string
+				Users []presence
+			}
+			if err := wsjson.Read(ctx, a, &ev); err != nil {
+				t.Fatal(err)
+			}
+			if ev.Type == "presence" && want(ev.Users) {
+				return
+			}
+		}
+	}
+	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "dnd", "text": "focado", "game": "Valorant"}})
+	presenceOf(func(us []presence) bool {
+		return slices.ContainsFunc(us, func(p presence) bool {
+			return p.Name == "beto" && p.State == "dnd" && p.Game == "Valorant" && p.Text == "focado"
+		})
+	})
+	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "invisible"}})
+	presenceOf(func(us []presence) bool {
+		return !slices.ContainsFunc(us, func(p presence) bool { return p.Name == "beto" })
+	})
 }

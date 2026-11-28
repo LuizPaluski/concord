@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log"
 	"math"
@@ -22,6 +23,7 @@ type message struct {
 	ReplyTo   *reply      `json:"replyTo"`
 	EditedAt  int64       `json:"editedAt,omitempty"`
 	Reactions []reaction  `json:"reactions"`
+	Poll      *poll       `json:"poll,omitempty"`
 	CreatedAt int64       `json:"createdAt"`
 }
 
@@ -89,7 +91,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	rows, err := s.db.Query(`
 		SELECT m.id, m.channel_id, u.name, u.id, m.body, m.created_at, coalesce(m.edited_at, 0),
-			f.id, f.mime, f.name, f.size, p.id, pu.name, p.body
+			f.id, f.mime, f.name, f.size, p.id, pu.name, p.body, m.poll
 		FROM messages m
 		JOIN users u ON u.id = m.user_id
 		LEFT JOIN files f ON f.id = m.file_id
@@ -105,10 +107,10 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 	msgs := []message{}
 	for rows.Next() {
 		m := message{Reactions: []reaction{}}
-		var fid, fmime, fname, pAuthor, pBody sql.NullString
+		var fid, fmime, fname, pAuthor, pBody, pollRaw sql.NullString
 		var fsize, pid sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Channel, &m.Author, &m.AuthorID, &m.Body, &m.CreatedAt, &m.EditedAt,
-			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody); err != nil {
+			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody, &pollRaw); err != nil {
 			fail(w, err)
 			return
 		}
@@ -118,6 +120,10 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 		if pid.Valid {
 			m.ReplyTo = &reply{pid.Int64, pAuthor.String, excerpt(pBody.String)}
 		}
+		var stored storedPoll
+		if pollRaw.Valid && json.Unmarshal([]byte(pollRaw.String), &stored) == nil {
+			m.Poll = stored.withoutVotes()
+		}
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -125,6 +131,10 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	slices.Reverse(msgs)
+	if err := s.loadVotes(msgs); err != nil {
+		fail(w, err)
+		return
+	}
 	if err := s.loadReactions(c.ID, msgs); err != nil {
 		fail(w, err)
 		return
@@ -284,6 +294,9 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	defer tx.Rollback()
 	_, err = tx.Exec(`DELETE FROM reactions WHERE message_id = ?`, id)
+	if err == nil {
+		_, err = tx.Exec(`DELETE FROM poll_votes WHERE message_id = ?`, id)
+	}
 	if err == nil {
 		_, err = tx.Exec(`DELETE FROM messages WHERE id = ?`, id)
 	}

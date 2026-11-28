@@ -11,8 +11,16 @@ import (
 type client struct {
 	user      user
 	voice     voiceState
+	status    status
 	send      chan []byte
 	lastSound time.Time
+}
+
+// status é o que a pessoa mostra para os outros: disponibilidade, frase e jogo aberto.
+type status struct {
+	State string `json:"status"` // online, idle, dnd ou invisible
+	Text  string `json:"text"`
+	Game  string `json:"game"`
 }
 
 // voiceState é o que o cliente conta de si na call; Channel 0 é fora de call.
@@ -27,6 +35,7 @@ type hub struct {
 	mu      sync.Mutex
 	clients map[*client]struct{}
 	jams    map[int64]jam // música do Spotify compartilhada em cada canal de voz
+	watches map[int64]jam // vídeo do YouTube assistido junto em cada canal de voz
 }
 
 // jam é o que o anfitrião está tocando; o estado vai e volta como o cliente mandou.
@@ -41,10 +50,11 @@ type presence struct {
 	Muted    bool   `json:"muted"`
 	Deafened bool   `json:"deafened"`
 	Sharing  bool   `json:"sharing"`
+	status
 }
 
 func newHub() *hub {
-	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}}
+	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}, watches: map[int64]jam{}}
 }
 
 func (h *hub) add(c *client) {
@@ -58,7 +68,9 @@ func (h *hub) remove(c *client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.endJamLocked(c, c.voice.Channel)
+	channel := c.voice.Channel
 	if h.dropLocked(c) {
+		h.endWatchIfEmptyLocked(channel)
 		h.broadcastPresenceLocked()
 	}
 }
@@ -76,10 +88,24 @@ func (h *hub) setVoice(c *client, state voiceState) {
 	c.voice = state
 	if old != state.Channel {
 		h.endJamLocked(c, old)
+		h.endWatchIfEmptyLocked(old)
 		if j, ok := h.jams[state.Channel]; ok {
 			h.sendLocked([]int64{c.user.ID}, map[string]any{"type": "spotify", "jam": j})
 		}
+		if wt, ok := h.watches[state.Channel]; ok {
+			h.sendLocked([]int64{c.user.ID}, map[string]any{"type": "watch", "watch": wt})
+		}
 	}
+	h.broadcastPresenceLocked()
+}
+
+func (h *hub) setStatus(c *client, st status) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.clients[c]; !ok {
+		return
+	}
+	c.status = st
 	h.broadcastPresenceLocked()
 }
 
@@ -102,6 +128,36 @@ func (h *hub) shareJam(c *client, state json.RawMessage) {
 	j := jam{c.user.Name, state}
 	h.jams[channel] = j
 	h.sendVoiceLocked(channel, map[string]any{"type": "spotify", "jam": j})
+}
+
+// shareWatch troca o vídeo assistido junto. Qualquer um da call controla; vazio encerra.
+func (h *hub) shareWatch(c *client, state json.RawMessage) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	channel := c.voice.Channel
+	if channel == 0 {
+		return
+	}
+	if len(state) == 0 || string(state) == "null" {
+		delete(h.watches, channel)
+		h.sendVoiceLocked(channel, map[string]any{"type": "watch", "watch": nil})
+		return
+	}
+	wt := jam{c.user.Name, state}
+	h.watches[channel] = wt
+	h.sendVoiceLocked(channel, map[string]any{"type": "watch", "watch": wt})
+}
+
+func (h *hub) endWatchIfEmptyLocked(channel int64) {
+	if _, ok := h.watches[channel]; !ok {
+		return
+	}
+	for c := range h.clients {
+		if c.voice.Channel == channel {
+			return
+		}
+	}
+	delete(h.watches, channel)
 }
 
 func (h *hub) endJamLocked(c *client, channel int64) {
@@ -192,15 +248,27 @@ func (h *hub) dropLocked(c *client) bool {
 
 func (h *hub) broadcastPresenceLocked() {
 	// Com o app aberto em dois lugares, vale a conexão que está em call.
-	byName := map[string]voiceState{}
+	byName := map[string]*client{}
 	for c := range h.clients {
-		if c.voice.Channel != 0 || byName[c.user.Name].Channel == 0 {
-			byName[c.user.Name] = c.voice
+		if prev := byName[c.user.Name]; prev == nil || (c.voice.Channel != 0 && prev.voice.Channel == 0) {
+			byName[c.user.Name] = c
 		}
 	}
 	users := make([]presence, 0, len(byName))
-	for name, v := range byName {
-		users = append(users, presence{name, v.Channel, v.Muted, v.Deafened, v.Sharing})
+	for name, c := range byName {
+		st := c.status
+		if st.State == "invisible" {
+			// Invisível some da lista, a não ser dentro de uma call, onde todo mundo já a ouve.
+			if c.voice.Channel == 0 {
+				continue
+			}
+			st = status{State: "online"}
+		}
+		if st.State == "" {
+			st.State = "online"
+		}
+		v := c.voice
+		users = append(users, presence{name, v.Channel, v.Muted, v.Deafened, v.Sharing, st})
 	}
 	sort.Slice(users, func(i, j int) bool { return users[i].Name < users[j].Name })
 	h.broadcastLocked(map[string]any{"type": "presence", "users": users})

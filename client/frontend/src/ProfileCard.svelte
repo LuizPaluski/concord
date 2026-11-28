@@ -3,7 +3,12 @@
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
 
-  let { profile, online = false, onmessage }: { profile: Profile; online?: boolean; onmessage?: () => void } = $props()
+  let {
+    profile,
+    online = false,
+    status,
+    onmessage,
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string }; onmessage?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -15,6 +20,8 @@
   <div class="pic"><Avatar name={profile.name} {profile} size={80} {online} ring="var(--panel)" /></div>
   <div class="body">
     <h3><Name name={profile.name} {profile} /></h3>
+    {#if status?.text}<p class="status">{status.text}</p>{/if}
+    {#if status?.game}<p class="game">Jogando <strong>{status.game}</strong></p>{/if}
     {#if profile.bio}
       <div class="about">
         <h4>Sobre mim</h4>
@@ -78,6 +85,16 @@
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
+    color: var(--strong);
+  }
+
+  .status,
+  .game {
+    margin-top: 4px;
+    color: var(--muted);
+  }
+
+  .game strong {
     color: var(--strong);
   }
 

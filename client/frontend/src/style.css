@@ -183,7 +183,7 @@ input {
   width: calc(var(--size) * 0.3);
   height: calc(var(--size) * 0.3);
   border-radius: 50%;
-  background: var(--green);
+  background: var(--dot, var(--green));
   border: 3px solid var(--ring, var(--sidebar));
 }
 

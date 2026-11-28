@@ -6,6 +6,7 @@
   import Icon from './lib/Icon.svelte'
   import MessageBody from './lib/MessageBody.svelte'
   import Name from './lib/Name.svelte'
+  import Poll from './lib/Poll.svelte'
 
   let {
     m,
@@ -98,6 +99,7 @@
         <div class="body"><MessageBody body={m.body} />{#if m.editedAt}<small class="edited" title="Editada">(editada)</small>{/if}</div>
       {/if}
       {#if m.file}<Attachment file={m.file} {onview} />{/if}
+      {#if m.poll}<Poll id={m.id} poll={m.poll} {onerror} />{/if}
       {#if m.reactions?.length}
         <div class="reactions">
           {#each m.reactions as r (r.emoji)}

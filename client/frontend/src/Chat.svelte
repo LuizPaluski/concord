@@ -17,6 +17,10 @@
   import Settings from './Settings.svelte'
   import SourcePicker from './SourcePicker.svelte'
   import Stage from './Stage.svelte'
+  import StatusMenu from './StatusMenu.svelte'
+  import PollModal from './PollModal.svelte'
+  import type { Watch, WatchState } from './WatchPlayer.svelte'
+  import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
   import SpotifyBar from './SpotifyBar.svelte'
   import StreamPreview from './StreamPreview.svelte'
@@ -64,6 +68,17 @@
   let menu = $state(false)
   let card = $state<{ name: string; x: number; y: number } | null>(null)
   let board = $state(false)
+  let statusOpen = $state(false)
+  let pollOpen = $state(false)
+  let watch = $state<Watch | null>(null)
+  let game = $state('')
+  let idle = $state(false)
+  if (desktop) {
+    desktop.presence().then((p) => ((game = p.game), (idle = p.idle)))
+    desktop.onGame((g) => (game = g))
+    desktop.onIdle((i) => (idle = i))
+  }
+  const STATUS_LABEL = { online: 'Online', idle: 'Ausente', dnd: 'Não perturbe', invisible: 'Invisível' }
   let listenMenu = $state<{ name: string; x: number; y: number } | null>(null)
   let preview = $state<{ name: string; x: number; y: number } | null>(null)
   let showMembers = $state(true)
@@ -83,6 +98,11 @@
       .sort((a, b) => a.localeCompare(b)),
   )
   const members = (id: number) => presence.filter((p) => p.voice === id)
+  const presenceOf = (name: string) => presence.find((p) => p.name === name)
+  const statusOf = (name: string) => presenceOf(name)?.status ?? ''
+  // Fica ausente sozinho depois de 10 min sem mexer, a não ser que tenha escolhido outro status.
+  const myStatus = $derived(settings.status === 'online' && idle ? 'idle' : settings.status)
+  const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game } })
 
   let ws: WebSocket | undefined
   let stopped = false
@@ -108,8 +128,17 @@
   // A música compartilhada vai pelo mesmo WebSocket e só vale dentro da call.
   spotify.send = (state) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'spotify', state }))
   $effect(() => {
-    if (!voice.channel) spotify.leaveCall()
+    if (voice.channel) return
+    spotify.leaveCall()
+    watch = null
   })
+
+  $effect(() => {
+    const msg = statusMessage()
+    if (ws?.readyState === WebSocket.OPEN) ws.send(msg)
+  })
+
+  const sendWatch = (state: WatchState | null) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'watch', state }))
 
   $effect(() => {
     if (!voice.notice) return
@@ -174,6 +203,7 @@
     const sock = new WebSocket(s.server.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(s.token))
     ws = sock
     sock.onopen = () => {
+      sock.send(statusMessage())
       if (voice.channel) sock.send(voiceState())
       if (reconnecting) load().catch(notify)
     }
@@ -201,6 +231,11 @@
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
     else if (ev.type === 'sound') voice.playSound(ev.file)
+    else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
+    else if (ev.type === 'poll') {
+      const m = messages.find((x) => x.id === ev.message)
+      if (m) m.poll = ev.poll
+    }
     else if (ev.type === 'spotify') spotify.onJam(ev.jam)
     else if (ev.type === 'release') window.dispatchEvent(new Event('concord:release'))
     else if (ev.type === 'message-edit') {
@@ -452,7 +487,7 @@
       .join('')
 </script>
 
-<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false), (board = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
+<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false), (board = false), (statusOpen = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
 
 <div class="shell" class:no-members={!showMembers || current?.kind !== 'text' || serverId === 0}>
   <nav class="rail" aria-label="Grupos">
@@ -541,7 +576,7 @@
       <div class="channels">
         {#each channels as c (c.id)}
           <button class="channel dm" class:active={c.id === currentId} class:unread={unread.has(c.id)} onclick={() => open(c).catch(notify)}>
-            <Avatar name={c.name} size={32} online={online.has(c.name)} ring="var(--sidebar)" />
+            <Avatar name={c.name} size={32} online={statusOf(c.name)} ring="var(--sidebar)" />
             <span><Name name={c.name} /></span>
           </button>
         {:else}
@@ -587,13 +622,18 @@
     {/if}
 
     <footer class="me">
-      <button class="who" onclick={(e) => showCard(e, me.name)}>
-        <Avatar name={me.name} size={32} online ring="var(--panel)" />
+      <button class="who" onclick={(e) => (e.stopPropagation(), (statusOpen = !statusOpen))}>
+        <Avatar name={me.name} size={32} online={myStatus === 'invisible' ? 'offline' : myStatus} ring="var(--panel)" />
         <span>
           <strong><Name name={me.name} /></strong>
-          <small>Online</small>
+          <small>{game ? `Jogando ${game}` : settings.statusText || STATUS_LABEL[myStatus]}</small>
         </span>
       </button>
+      {#if statusOpen}
+        <div class="status-pop">
+          <StatusMenu onprofile={() => ((statusOpen = false), (card = { name: me.name, x: 80, y: innerHeight - 480 }))} />
+        </div>
+      {/if}
       <button class="icon-btn" class:off={voice.muted} title={voice.muted ? 'Ativar microfone' : 'Silenciar'} onclick={() => voice.toggleMute().catch(notify)}>
         <Icon name={voice.muted ? 'micOff' : 'mic'} size={20} />
       </button>
@@ -605,7 +645,7 @@
   </aside>
 
   {#if current?.kind === 'voice'}
-    <Stage channel={current} members={members(current.id)} onerror={notify} onmenu={showListen} onjoin={() => open(current).catch(notify)} />
+    <Stage channel={current} members={members(current.id)} onerror={notify} onmenu={showListen} onjoin={() => open(current).catch(notify)} {watch} onwatch={sendWatch} />
   {:else if current}
     <main class="chat" ondragover={(e) => e.preventDefault()} ondrop={(e) => (e.preventDefault(), attach(e.dataTransfer?.files[0]))}>
       <header class="topbar">
@@ -683,6 +723,7 @@
           </div>
         {/if}
         <div class="compose-row">
+          <button type="button" class="attach poll-btn" title="Criar enquete" aria-label="Criar enquete" onclick={() => (pollOpen = true)}><Icon name="chart" size={22} /></button>
           <label class="attach" title="Enviar foto ou vídeo">
             <Icon name="plusCircle" size={22} />
             <input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" hidden onchange={(e) => (attach(e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} />
@@ -722,8 +763,13 @@
             <h3>{group.label} · {group.list.length}</h3>
             {#each group.list as name (name)}
               <button class="member" class:away={group.label === 'Offline'} onclick={(e) => showCard(e, name)}>
-                <Avatar {name} size={32} online={online.has(name)} />
-                <span class="name"><Name {name} /></span>
+                <Avatar {name} size={32} online={statusOf(name)} />
+                <span class="name">
+                  <Name {name} />
+                  {#if presenceOf(name)?.game || presenceOf(name)?.text}
+                    <small>{presenceOf(name)?.game ? `Jogando ${presenceOf(name)?.game}` : presenceOf(name)?.text}</small>
+                  {/if}
+                </span>
                 {#if presence.find((p) => p.name === name)?.voice}<span class="in-voice" title="Em canal de voz"><Icon name="volume" size={16} /></span>{/if}
                 {#if guild?.owner === people[name]?.id}<span class="crown" title="Dono do grupo"><Icon name="crown" size={14} /></span>{/if}
               </button>
@@ -741,7 +787,11 @@
   {#if card && people[card.name]}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="popout" style:left="{card.x}px" style:top="{card.y}px" onclick={(e) => e.stopPropagation()}>
-      <ProfileCard profile={people[card.name]} online={online.has(card.name)} onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
+      <ProfileCard
+        profile={people[card.name]}
+        online={card.name === me.name ? myStatus : statusOf(card.name)}
+        status={card.name === me.name ? { text: settings.statusText, game } : presenceOf(card.name)}
+       onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
     </div>
   {/if}
 
@@ -756,6 +806,7 @@
   {#if modal === 'server' && guild}<ServerSettings {guild} {channels} onclose={() => (modal = null)} onerror={notify} />{/if}
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
+  {#if pollOpen}<PollModal channel={currentId} onclose={() => (pollOpen = false)} onerror={notify} />{/if}
 </div>
 
 <style>
@@ -916,6 +967,17 @@
     box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--green);
   }
 
+  .status-pop {
+    position: absolute;
+    left: 8px;
+    bottom: 60px;
+    z-index: 8;
+  }
+
+  .poll-btn {
+    margin-top: 9px;
+  }
+
   .board-pop {
     position: absolute;
     left: 8px;
@@ -963,6 +1025,7 @@
   }
 
   .me {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1303,6 +1366,14 @@
 
   .member:hover {
     background: var(--hover);
+  }
+
+  .member .name small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--muted);
   }
 
   .member .name {

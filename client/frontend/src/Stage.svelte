@@ -4,6 +4,7 @@
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
   import VoiceStatus from './lib/VoiceStatus.svelte'
+  import WatchPlayer, { videoId, type Watch, type WatchState } from './WatchPlayer.svelte'
   import { settings } from './lib/settings.svelte'
   import { voice } from './lib/voice.svelte'
   import Icon from './lib/Icon.svelte'
@@ -14,7 +15,18 @@
     onerror,
     onmenu,
     onjoin,
-  }: { channel: Channel; members: Presence[]; onerror: (err: unknown) => void; onmenu: (e: MouseEvent, name: string) => void; onjoin: () => void } = $props()
+    watch,
+    onwatch,
+  }: { channel: Channel; members: Presence[]; onerror: (err: unknown) => void; onmenu: (e: MouseEvent, name: string) => void; onjoin: () => void
+    watch: Watch | null
+    onwatch: (state: WatchState | null) => void
+  } = $props()
+
+  function startWatch() {
+    const id = videoId(prompt('Link do YouTube ou do YouTube Music') ?? '')
+    if (id) onwatch({ video: id, playing: true, position: 0 })
+    else onerror('Link do YouTube inválido.')
+  }
 
   const joined = $derived(voice.channel === channel.id)
   const watching = $derived(joined && voice.screens.length > 0)
@@ -35,6 +47,7 @@
   </header>
 
   <div class="content">
+    {#if joined && watch}<WatchPlayer {watch} onchange={onwatch} />{/if}
     {#if joined && voice.screens.length}
       {#if main}
         <div class="screens single" class:full={hidden}>
@@ -112,6 +125,9 @@
       </button>
       <button class="round" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(onerror)}>
         <Icon name="screen" size={22} />
+      </button>
+      <button class="round" class:on={!!watch} title="Assistir YouTube junto" onclick={startWatch}>
+        <Icon name="play" size={22} />
       </button>
       <button class="round leave" title="Desconectar" onclick={() => voice.leave()}><Icon name="leave" size={22} /></button>
     {:else}

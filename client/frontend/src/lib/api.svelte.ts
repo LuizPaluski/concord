@@ -15,10 +15,21 @@ export type Message = {
   replyTo: { id: number; author: string; body: string } | null
   editedAt?: number
   reactions: Reaction[]
+  poll?: Poll
   createdAt: number
 }
 export type DM = { channel: number; user: string; last: number }
-export type Presence = { name: string; voice: number; muted: boolean; deafened: boolean; sharing: boolean }
+export type Presence = {
+  name: string
+  voice: number
+  muted: boolean
+  deafened: boolean
+  sharing: boolean
+  status: 'online' | 'idle' | 'dnd'
+  text: string
+  game: string
+}
+export type Poll = { question: string; options: { text: string; votes: string[] }[] }
 type Session = { server: string; token: string; user: User }
 
 const saved = localStorage.getItem('concord.session')
