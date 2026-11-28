@@ -155,8 +155,8 @@
           <div class="field">
             <strong>Cores do perfil</strong>
             <div class="colors">
-              <label class="swatch" title="Cor principal"><input type="color" value={draft.color || '#5865f2'} oninput={(e) => (draft.color = e.currentTarget.value)} /></label>
-              <label class="swatch" title="Segunda cor"><input type="color" value={draft.color2 || '#eb459e'} oninput={(e) => (draft.color2 = e.currentTarget.value)} /></label>
+              <label class="swatch" title="Cor principal"><input type="color" value={draft.color || '#0d9488'} oninput={(e) => (draft.color = e.currentTarget.value)} /></label>
+              <label class="swatch" title="Segunda cor"><input type="color" value={draft.color2 || '#f59e0b'} oninput={(e) => (draft.color2 = e.currentTarget.value)} /></label>
               {#if draft.color || draft.color2}<button class="link" onclick={() => (draft.color = draft.color2 = '')}>Padrão</button>{/if}
             </div>
             <small>Pintam o nome e o fundo do banner.</small>

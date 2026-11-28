@@ -16,7 +16,7 @@
 
   .gradient,
   .rainbow {
-    background: linear-gradient(90deg, var(--c1, var(--accent)), var(--c2, #eb459e), var(--c1, var(--accent)));
+    background: linear-gradient(90deg, var(--c1, var(--accent)), var(--c2, #f59e0b), var(--c1, var(--accent)));
     background-size: 200% 100%;
     background-clip: text;
     color: transparent;

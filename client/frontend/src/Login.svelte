@@ -60,9 +60,9 @@
     display: grid;
     place-items: center;
     background:
-      radial-gradient(70rem 50rem at 0% 100%, #5865f2cc, transparent 60%),
-      radial-gradient(60rem 40rem at 100% 0%, #eb459e66, transparent 60%),
-      #404eed;
+      radial-gradient(70rem 50rem at 0% 100%, #0d9488cc, transparent 60%),
+      radial-gradient(60rem 40rem at 100% 0%, #f59e0b55, transparent 60%),
+      #0b6e65;
   }
 
   form {

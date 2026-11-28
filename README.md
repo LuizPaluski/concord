@@ -4,7 +4,7 @@ Chat de texto, voz e transmissão de tela para você e seus amigos, rodando no s
 
 *A self-hosted Discord alternative for small friend groups: text, voice, screen sharing, Windows app. AGPL-3.0.*
 
-![Chat do Concord](docs/screenshots/chat.png)
+![Concord em uso](docs/screenshots/demo.gif)
 
 ## O que tem
 
@@ -29,9 +29,9 @@ Chat de texto, voz e transmissão de tela para você e seus amigos, rodando no s
 - 7 temas, entre eles claro, meia-noite, ameixa e oceano
 - Atualização automática: o aviso chega na hora em que sai versão nova
 
-| Transmissão | Enquete e status | Perfil |
+| Chat | Perfil | Temas |
 |---|---|---|
-| ![Transmissão](docs/screenshots/transmissao.png) | ![Enquete e status](docs/screenshots/enquete-status.png) | ![Perfil](docs/screenshots/perfil.png) |
+| ![Chat com enquete e reações](docs/screenshots/chat.png) | ![Cartão de perfil](docs/screenshots/perfil.png) | ![Tema Ameixa](docs/screenshots/tema.png) |
 
 ## Como usar
 
@@ -109,5 +109,7 @@ Para gerar o instalador, rode `cd client && npm run dist`. Precisa de Go para co
 - Ícones: [Lucide](https://lucide.dev), ISC
 
 ## Licença
+
+O Concord é um projeto independente, sem nenhuma relação com o Discord Inc.
 
 [AGPL-3.0](LICENSE). Pode usar, modificar e hospedar à vontade. Se oferecer uma versão modificada para outras pessoas usarem pela internet, publique o código dela também.

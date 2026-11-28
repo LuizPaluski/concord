@@ -1,17 +1,17 @@
 :root {
-  --rail: #1e1f22;
-  --sidebar: #2b2d31;
-  --chat: #313338;
-  --panel: #232428;
-  --input: #383a40;
-  --hover: #35373c;
-  --active: #404249;
-  --line: #3f4147;
+  --rail: #17181c;
+  --sidebar: #222429;
+  --chat: #2a2c32;
+  --panel: #1d1f23;
+  --input: #33363d;
+  --hover: #2f3238;
+  --active: #393c43;
+  --line: #363940;
   --text: #dbdee1;
   --strong: #f2f3f5;
   --muted: #949ba4;
   --faint: #80848e;
-  --accent: #5865f2;
+  --accent: #0d9488;
   --accent-hover: color-mix(in srgb, var(--accent), #000 18%);
   --green: #23a55a;
   --red: #f23f43;
@@ -26,19 +26,19 @@
 
 /* Repetido para a miniatura do tema escuro aparecer certa dentro dos outros temas. */
 [data-theme='escuro'] {
-  --rail: #1e1f22;
-  --sidebar: #2b2d31;
-  --chat: #313338;
-  --panel: #232428;
-  --input: #383a40;
-  --hover: #35373c;
-  --active: #404249;
-  --line: #3f4147;
+  --rail: #17181c;
+  --sidebar: #222429;
+  --chat: #2a2c32;
+  --panel: #1d1f23;
+  --input: #33363d;
+  --hover: #2f3238;
+  --active: #393c43;
+  --line: #363940;
   --text: #dbdee1;
   --strong: #f2f3f5;
   --muted: #949ba4;
   --faint: #80848e;
-  --accent: #5865f2;
+  --accent: #0d9488;
   --accent-hover: color-mix(in srgb, var(--accent), #000 18%);
   color-scheme: dark;
 }
@@ -63,7 +63,7 @@
   --hover: #e8e9ec;
   --active: #d7dade;
   --line: #e1e2e4;
-  --text: #313338;
+  --text: #2a2c32;
   --strong: #060607;
   --muted: #5c5e66;
   --faint: #6d6f78;
