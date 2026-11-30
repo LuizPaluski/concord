@@ -55,6 +55,13 @@
 </main>
 
 <style>
+  :global([data-theme='natal']) main {
+    background:
+      radial-gradient(70rem 50rem at 0% 100%, #c8262fcc, transparent 60%),
+      radial-gradient(60rem 40rem at 100% 0%, #1f7a3a99, transparent 60%),
+      #0f3a22;
+  }
+
   main {
     height: 100%;
     display: grid;

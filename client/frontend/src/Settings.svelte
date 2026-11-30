@@ -206,6 +206,15 @@
     {:else if tab === 'aparencia'}
       <h2>Aparência</h2>
       <h3>Tema</h3>
+      {#if settings.theme === 'natal'}
+        <label class="row">
+          <span>
+            <strong>Neve caindo</strong>
+            <small>Flocos de neve por cima do app. Não atrapalha clique nenhum.</small>
+          </span>
+          <input type="checkbox" class="switch" bind:checked={settings.snow} />
+        </label>
+      {/if}
       <div class="themes">
         {#each Object.entries(THEMES) as [key, label] (key)}
           <button class="theme" data-theme={key} aria-pressed={settings.theme === key} class:on={settings.theme === key} onclick={() => (settings.theme = key as keyof typeof THEMES)}>

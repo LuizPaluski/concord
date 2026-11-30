@@ -118,6 +118,22 @@
   --accent: #e8590c;
 }
 
+[data-theme='natal'] {
+  --rail: #0c1a12;
+  --sidebar: #12261a;
+  --chat: #172e20;
+  --panel: #0f2016;
+  --input: #22402d;
+  --hover: #1d3827;
+  --active: #284a33;
+  --line: #2a4734;
+  --text: #eef3ee;
+  --strong: #ffffff;
+  --muted: #a9bcae;
+  --faint: #8aa093;
+  --accent: #c8262f;
+}
+
 * {
   box-sizing: border-box;
 }

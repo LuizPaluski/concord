@@ -10,6 +10,7 @@ export const THEMES = {
   oceano: 'Oceano',
   floresta: 'Floresta',
   brasa: 'Brasa',
+  natal: 'Natal',
 } as const
 
 type Settings = {
@@ -36,6 +37,7 @@ type Settings = {
   soundVolume: number
   status: 'online' | 'idle' | 'dnd' | 'invisible'
   statusText: string
+  snow: boolean
 }
 
 export type Listen = { volume: number; muted: boolean; screenVolume: number; screenMuted: boolean }
@@ -62,6 +64,7 @@ export const settings = $state<Settings>({
   soundVolume: 60,
   status: 'online',
   statusText: '',
+  snow: true,
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 })
 
