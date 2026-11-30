@@ -68,6 +68,13 @@ export const settings = $state<Settings>({
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 })
 
+// Natal de 2026: todo mundo vai para o tema de natal uma vez; quem trocar depois não é forçado de novo.
+const NATAL = 'concord.natal-2026'
+if (!localStorage.getItem(NATAL)) {
+  settings.theme = 'natal'
+  localStorage.setItem(NATAL, '1')
+}
+
 $effect.root(() => {
   $effect(() => localStorage.setItem(KEY, JSON.stringify(settings)))
   $effect(() => {
