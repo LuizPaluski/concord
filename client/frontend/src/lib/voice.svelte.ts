@@ -179,12 +179,21 @@ class Voice {
     this.#refresh()
   }
 
+  #board: HTMLAudioElement | null = null
+
+  // Um som do soundboard por vez: o que chega enquanto outro toca é ignorado.
   playSound(file: string) {
-    if (this.deafened) return
+    if (this.deafened || (this.#board && !this.#board.paused && !this.#board.ended)) return
     const audio = new Audio(fileUrl(file))
+    this.#board = audio
     audio.volume = settings.soundVolume / 100
     if (settings.speakerId) audio.setSinkId(settings.speakerId).catch(() => {})
-    audio.play().catch(() => {})
+    audio.play().catch(() => this.#board === audio && (this.#board = null))
+  }
+
+  stopSound() {
+    this.#board?.pause()
+    this.#board = null
   }
 
   // Reaplica volume e silêncio que eu defini para essa pessoa.

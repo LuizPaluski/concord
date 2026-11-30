@@ -273,19 +273,58 @@ func TestTiroSoDoDono(t *testing.T) {
 		}
 	}
 
-	// O tiro do beto é ignorado; o primeiro tiro que o beto recebe tem que ser o da ana.
-	wsjson.Write(ctx, b, map[string]string{"type": "shot"})
-	wsjson.Write(ctx, a, map[string]string{"type": "shot"})
-	for {
-		var ev map[string]any
-		if err := wsjson.Read(ctx, b, &ev); err != nil {
+	// O tiro e o "parar sons" do beto são ignorados; o primeiro que o beto
+	// recebe tem que ser o da ana.
+	for _, kind := range []string{"shot", "soundstop"} {
+		wsjson.Write(ctx, b, map[string]string{"type": kind})
+		wsjson.Write(ctx, a, map[string]string{"type": kind})
+		for {
+			var ev map[string]any
+			if err := wsjson.Read(ctx, b, &ev); err != nil {
+				t.Fatal(err)
+			}
+			if ev["type"] == kind {
+				if ev["from"] != "ana" {
+					t.Fatalf("%s de quem não é dono passou: %v", kind, ev)
+				}
+				break
+			}
+		}
+	}
+}
+
+func TestVersaoMinima(t *testing.T) {
+	h := newHarness(t)
+	h.s.minClient = "0.19.0"
+	get := func(path, version string) int {
+		req, _ := http.NewRequest("GET", h.ts.URL+path, nil)
+		if version != "" {
+			req.Header.Set("X-Concord-Version", version)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if ev["type"] == "shot" {
-			if ev["from"] != "ana" {
-				t.Fatalf("tiro de quem não é dono passou: %v", ev)
-			}
-			return
+		res.Body.Close()
+		return res.StatusCode
+	}
+	cases := []struct {
+		path, version string
+		want          int
+	}{
+		{"/api/servers", "", http.StatusUpgradeRequired},
+		{"/api/servers", "0.18.3", http.StatusUpgradeRequired},
+		{"/api/servers", "0.19.0", http.StatusUnauthorized},
+		{"/api/servers", "0.20.1", http.StatusUnauthorized},
+		{"/api/servers", "1.0.0", http.StatusUnauthorized},
+		{"/ws", "", http.StatusUpgradeRequired},
+		{"/ws?v=0.19.0", "", http.StatusUnauthorized},
+		{"/api/config", "", http.StatusOK},
+		{"/media/x", "", http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if got := get(c.path, c.version); got != c.want {
+			t.Errorf("%s com versão %q: %d, esperado %d", c.path, c.version, got, c.want)
 		}
 	}
 }

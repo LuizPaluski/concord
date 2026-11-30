@@ -6,7 +6,7 @@
 
   type Sound = { id: number; name: string; file: string; owner: string }
 
-  let { server, owner, onplay, onerror }: { server: number; owner: boolean; onplay: (id: number) => void; onerror: (err: unknown) => void } = $props()
+  let { server, owner, onplay, onstop, onerror }: { server: number; owner: boolean; onplay: (id: number) => void; onstop: () => void; onerror: (err: unknown) => void } = $props()
 
   let sounds = $state<Sound[]>([])
   let busy = $state(false)
@@ -50,6 +50,7 @@
 <div class="board" onclick={(e) => e.stopPropagation()}>
   <header>
     <strong>Soundboard</strong>
+    {#if owner}<button class="stop" title="Para o som que está tocando para todo mundo na call" onclick={onstop}>Parar sons</button>{/if}
     <label class="add" title="Adicionar som (MP3, WAV ou OGG até 1 MB)">
       <Icon name="plus" size={16} /> {busy ? 'Enviando…' : 'Adicionar'}
       <input type="file" accept="audio/mpeg,audio/wav,audio/ogg,.mp3,.wav,.ogg" hidden disabled={busy} onchange={pick} />
@@ -94,6 +95,15 @@
     justify-content: space-between;
     margin-bottom: 8px;
     color: var(--strong);
+  }
+
+  .stop {
+    margin: 0 6px 0 auto;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #fff;
+    background: var(--red);
   }
 
   .add {

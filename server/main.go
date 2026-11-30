@@ -23,7 +23,9 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		lk:      livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
+		// 0.19.0: soundboard sem sobreposição. Subir junto com a release, nunca antes.
+		minClient: "0.19.0",
+		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {
 		log.Fatal("defina LIVEKIT_URL, LIVEKIT_KEY e LIVEKIT_SECRET")

@@ -201,7 +201,7 @@
 
   function connect(reconnecting: boolean) {
     const s = auth.session!
-    const sock = new WebSocket(s.server.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(s.token))
+    const sock = new WebSocket(s.server.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(s.token) + '&v=' + __VERSION__)
     ws = sock
     sock.onopen = () => {
       sock.send(statusMessage())
@@ -232,6 +232,7 @@
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
     else if (ev.type === 'sound') voice.playSound(ev.file)
+    else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
     else if (ev.type === 'poll') {
       const m = messages.find((x) => x.id === ev.message)
@@ -616,6 +617,7 @@
                 server={voiceServer}
                 owner={guilds.find((g) => g.id === voiceServer)?.owner === me.id}
                 onplay={(id) => ws?.send(JSON.stringify({ type: 'sound', sound: id }))}
+                onstop={() => ws?.send(JSON.stringify({ type: 'soundstop' }))}
                 onerror={notify}
               />
             </div>

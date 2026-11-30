@@ -6,12 +6,21 @@
   let dismissed = $state(false)
   let installing = $state(false)
   let error = $state('')
+  // O servidor recusou esta versão: sem "Depois", e baixa sozinho.
+  let forced = $state(false)
 
   onMount(() => {
     if (!desktop) return
     const app = desktop
     // Sem internet ou com a API do GitHub limitada, tenta de novo na próxima rodada.
-    const check = () => app.checkUpdate().then((u) => (update = u), () => {})
+    const check = () =>
+      app.checkUpdate().then(
+        (u) => {
+          update = u
+          if (u && forced && !installing) install()
+        },
+        () => {},
+      )
     // O servidor avisa na hora que sai release; checa de novo um minuto depois
     // porque o GitHub às vezes demora para apontar "latest" para a versão nova.
     const onRelease = () => {
@@ -19,12 +28,19 @@
       check()
       setTimeout(check, 60 * 1000)
     }
+    const onForced = () => {
+      if (forced) return
+      forced = true
+      onRelease()
+    }
     check()
     const timer = setInterval(check, 30 * 60 * 1000)
     window.addEventListener('concord:release', onRelease)
+    window.addEventListener('concord:obrigatorio', onForced)
     return () => {
       clearInterval(timer)
       window.removeEventListener('concord:release', onRelease)
+      window.removeEventListener('concord:obrigatorio', onForced)
     }
   })
 
@@ -40,14 +56,19 @@
   }
 </script>
 
-{#if update && !dismissed}
-  <aside class="update" role="status">
-    <strong>Atualização disponível</strong>
-    <p>A versão {update.version} do Concord está pronta. O app fecha, atualiza e abre de novo sozinho.</p>
+{#if forced}<div class="shield"></div>{/if}
+{#if forced || (update && !dismissed)}
+  <aside class="update" class:forced role="status">
+    <strong>{forced ? 'Atualização obrigatória' : 'Atualização disponível'}</strong>
+    {#if update}
+      <p>A versão {update.version} do Concord está pronta. O app fecha, atualiza e abre de novo sozinho.</p>
+    {:else}
+      <p>Essa versão não funciona mais com o servidor. Procurando a nova…</p>
+    {/if}
     {#if error}<p class="fail">Não deu para atualizar: {error}</p>{/if}
     <div class="actions">
-      <button class="later" disabled={installing} onclick={() => (dismissed = true)}>Depois</button>
-      <button class="btn" disabled={installing} onclick={install}>{installing ? 'Baixando…' : 'Atualizar e reiniciar'}</button>
+      {#if !forced}<button class="later" disabled={installing} onclick={() => (dismissed = true)}>Depois</button>{/if}
+      <button class="btn" disabled={installing || !update} onclick={install}>{installing ? 'Baixando…' : 'Atualizar e reiniciar'}</button>
     </div>
   </aside>
 {/if}
@@ -65,6 +86,20 @@
     box-shadow: 0 8px 32px #0009;
     border-left: 4px solid var(--green);
     animation: slide 0.25s ease-out;
+  }
+
+  .shield {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: #000a;
+  }
+
+  .update.forced {
+    right: 50%;
+    bottom: 50%;
+    transform: translate(50%, 50%);
+    animation: none;
   }
 
   strong {

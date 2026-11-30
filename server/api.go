@@ -25,6 +25,8 @@ type server struct {
 	lk      livekit
 	files   string // pasta dos anexos
 	spotify string // Client ID do app do Spotify de quem hospeda; vazio esconde o recurso
+	// minClient barra apps mais velhos que essa versão; vazio libera todos.
+	minClient string
 }
 
 type user struct {
@@ -80,7 +82,44 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/channels", s.auth(s.legacyChannels))
 	mux.HandleFunc("POST /api/invites", s.auth(s.legacyInvite))
 	mux.HandleFunc("GET /ws", s.ws)
-	return cors(mux)
+	return cors(s.versionGate(mux))
+}
+
+// versionGate recusa app desatualizado na API e no WebSocket. Mídia e anexos
+// ficam de fora porque <img> e <audio> não mandam header. O app antigo não
+// manda versão nenhuma, então cai aqui também.
+func (s *server) versionGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gated := r.URL.Path == "/ws" || strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/config"
+		v := r.Header.Get("X-Concord-Version")
+		if v == "" {
+			v = r.URL.Query().Get("v")
+		}
+		if s.minClient != "" && gated && older(v, s.minClient) {
+			http.Error(w, "Essa versão do Concord é antiga demais. Atualize o app para continuar.", http.StatusUpgradeRequired)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// older compara versões x.y.z; versão ausente ou malformada conta como antiga.
+func older(v, min string) bool {
+	a, b := strings.Split(v, "."), strings.Split(min, ".")
+	if len(a) != 3 {
+		return true
+	}
+	for i := range 3 {
+		x, err := strconv.Atoi(a[i])
+		if err != nil {
+			return true
+		}
+		y, _ := strconv.Atoi(b[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }
 
 // O cliente desktop roda em outra origem (wails://). A autenticação é por
@@ -88,7 +127,7 @@ func (s *server) routes() http.Handler {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Concord-Version")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
 		if r.Method == http.MethodOptions {
 			return
@@ -342,6 +381,8 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.typing(c.user, ev.Channel)
 		case "sound":
 			s.playSound(c, ev.Sound)
+		case "soundstop":
+			s.stopSounds(c)
 		case "status":
 			if st, ok := validStatus(ev.Status); ok {
 				s.hub.setStatus(c, st)
@@ -361,6 +402,19 @@ func (s *server) shot(c *client) {
 		return
 	}
 	s.hub.sendVoice(channel, map[string]any{"type": "shot", "from": c.user.Name})
+}
+
+// stopSounds corta o soundboard de todo mundo na call. Só o dono do grupo.
+func (s *server) stopSounds(c *client) {
+	channel := s.hub.voiceOf(c)
+	if channel == 0 {
+		return
+	}
+	_, owner, err := s.channelAccess(c.user, strconv.FormatInt(channel, 10))
+	if err != nil || !owner {
+		return
+	}
+	s.hub.sendVoice(channel, map[string]any{"type": "soundstop", "from": c.user.Name})
 }
 
 func validStatus(st status) (status, bool) {

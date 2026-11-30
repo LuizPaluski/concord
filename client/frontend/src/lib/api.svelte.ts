@@ -42,10 +42,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const s = auth.session!
   const res = await fetch(s.server + path, {
     method: init.method ?? 'GET',
-    headers: { Authorization: 'Bearer ' + s.token },
+    headers: { Authorization: 'Bearer ' + s.token, 'X-Concord-Version': __VERSION__ },
     body: init.body instanceof Blob ? init.body : init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   if (res.status === 401) logout()
+  if (res.status === 426) outdated()
   if (!res.ok) throw new Error((await res.text()).trim())
   return res.status === 204 ? (undefined as T) : res.json()
 }
@@ -62,13 +63,17 @@ export async function loadPeople() {
 export async function enter(server: string, mode: 'login' | 'register', creds: { name: string; password: string; invite?: string }) {
   server = server.trim().replace(/\/+$/, '')
   if (!/^https?:\/\//.test(server)) server = 'https://' + server
-  const res = await fetch(server + '/api/' + mode, { method: 'POST', body: JSON.stringify(creds) })
+  const res = await fetch(server + '/api/' + mode, { method: 'POST', headers: { 'X-Concord-Version': __VERSION__ }, body: JSON.stringify(creds) })
+  if (res.status === 426) outdated()
   if (!res.ok) throw new Error((await res.text()).trim())
   const s: Session = { server, ...(await res.json()) }
   localStorage.setItem('concord.server', server)
   localStorage.setItem('concord.session', JSON.stringify(s))
   auth.session = s
 }
+
+// O servidor recusou esta versão: o Updater vira obrigatório.
+export const outdated = () => window.dispatchEvent(new Event('concord:obrigatorio'))
 
 export function logout() {
   localStorage.removeItem('concord.session')
