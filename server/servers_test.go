@@ -537,3 +537,13 @@ func TestEnqueteEStatus(t *testing.T) {
 		return !slices.ContainsFunc(us, func(p presence) bool { return p.Name == "beto" })
 	})
 }
+
+func TestSniffMP3SemID3(t *testing.T) {
+	frame := append([]byte{0xFF, 0xFB, 0x90, 0x64}, make([]byte, 600)...)
+	if got := sniff(frame); got != "audio/mpeg" {
+		t.Fatalf("MP3 sem ID3 virou %s", got)
+	}
+	if got := sniff([]byte("<html>")); got == "audio/mpeg" {
+		t.Fatal("HTML não pode passar como MP3")
+	}
+}

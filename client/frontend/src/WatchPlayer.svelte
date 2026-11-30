@@ -26,6 +26,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { auth } from './lib/api.svelte'
+  import AskText from './lib/AskText.svelte'
   import Icon from './lib/Icon.svelte'
   import Name from './lib/Name.svelte'
 
@@ -90,21 +91,29 @@
     player?.setVolume?.(volume)
   })
 
-  function change() {
-    const id = videoId(prompt('Link do YouTube') ?? '')
-    if (id) onchange({ video: id, playing: true, position: 0 })
+  let asking = $state(false)
+
+  function change(link: string) {
+    const id = videoId(link)
+    if (!id) return
+    asking = false
+    onchange({ video: id, playing: true, position: 0 })
   }
 </script>
 
 <div class="watch">
   <div class="frame"><div bind:this={el}></div></div>
   <div class="bar">
-    <Icon name="screen" size={16} />
-    <span class="title">{title || 'YouTube'}</span>
-    <small>por <Name name={watch.host} /></small>
-    <input type="range" min="0" max="100" bind:value={volume} title="Volume (só para você)" aria-label="Volume do vídeo" />
-    <button onclick={change}>Trocar vídeo</button>
-    <button class="stop" onclick={() => onchange(null)}>Parar</button>
+    {#if asking}
+      <AskText placeholder="Link do próximo vídeo" action="Trocar" onsubmit={change} oncancel={() => (asking = false)} />
+    {:else}
+      <Icon name="screen" size={16} />
+      <span class="title">{title || 'YouTube'}</span>
+      <small>por <Name name={watch.host} /></small>
+      <input type="range" min="0" max="100" bind:value={volume} title="Volume (só para você)" aria-label="Volume do vídeo" />
+      <button onclick={() => (asking = true)}>Trocar vídeo</button>
+      <button class="stop" onclick={() => onchange(null)}>Parar</button>
+    {/if}
   </div>
 </div>
 

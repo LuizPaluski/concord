@@ -4,6 +4,7 @@
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
   import VoiceStatus from './lib/VoiceStatus.svelte'
+  import AskText from './lib/AskText.svelte'
   import WatchPlayer, { videoId, type Watch, type WatchState } from './WatchPlayer.svelte'
   import { settings } from './lib/settings.svelte'
   import { voice } from './lib/voice.svelte'
@@ -22,10 +23,13 @@
     onwatch: (state: WatchState | null) => void
   } = $props()
 
-  function startWatch() {
-    const id = videoId(prompt('Link do YouTube ou do YouTube Music') ?? '')
-    if (id) onwatch({ video: id, playing: true, position: 0 })
-    else onerror('Link do YouTube inválido.')
+  let asking = $state(false)
+
+  function startWatch(link: string) {
+    const id = videoId(link)
+    if (!id) return onerror('Link do YouTube inválido.')
+    asking = false
+    onwatch({ video: id, playing: true, position: 0 })
   }
 
   const joined = $derived(voice.channel === channel.id)
@@ -115,6 +119,11 @@
     {/if}
   </div>
 
+  {#if asking}
+    <div class="ask-link">
+      <AskText placeholder="Cole o link do YouTube ou do YouTube Music" action="Assistir" onsubmit={startWatch} oncancel={() => (asking = false)} />
+    </div>
+  {/if}
   <footer class="controls">
     {#if joined}
       <button class="round" class:off={voice.muted} title={voice.muted ? 'Ativar microfone' : 'Silenciar'} onclick={() => voice.toggleMute().catch(onerror)}>
@@ -126,7 +135,7 @@
       <button class="round" class:on={voice.sharing} title={voice.sharing ? 'Parar transmissão' : 'Compartilhar tela'} onclick={() => voice.toggleScreen().catch(onerror)}>
         <Icon name="screen" size={22} />
       </button>
-      <button class="round" class:on={!!watch} title="Assistir YouTube junto" onclick={startWatch}>
+      <button class="round" class:on={!!watch} title="Assistir YouTube junto" onclick={() => (asking = !asking)}>
         <Icon name="play" size={22} />
       </button>
       <button class="round leave" title="Desconectar" onclick={() => voice.leave()}><Icon name="leave" size={22} /></button>
@@ -274,6 +283,11 @@
 
   .screens.full video {
     max-height: calc(100vh - 190px);
+  }
+
+  .ask-link {
+    width: min(560px, calc(100% - 32px));
+    margin: 0 auto 8px;
   }
 
   .tab {
