@@ -103,7 +103,8 @@ Para gerar o instalador, rode `cd client && npm run dist`. Precisa de Go para co
 
 ## Créditos
 
-- Sons de interface: [Kenney](https://kenney.nl/assets/interface-sounds), CC0
+- Sons de interface: Google, [Material Design sound resources](https://github.com/nana-4/materia-sound-theme), CC-BY 4.0
+- Sons de natal: guizos e sinos do Wikimedia Commons, CC0 (detalhes em `client/frontend/public/sounds/CREDITOS.txt`)
 - Som de tiro: Vincent Sevedge, [Gunshot sounds](https://opengameart.org/content/gunshot-sounds), CC-BY 3.0
 - Supressão de ruído: [RNNoise](https://jmvalin.ca/demo/rnnoise/) via [@sapphi-red/web-noise-suppressor](https://github.com/sapphi-red/web-noise-suppressor)
 - Ícones: [Lucide](https://lucide.dev), ISC

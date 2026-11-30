@@ -3,18 +3,20 @@ import { settings } from './settings.svelte'
 let ctx: AudioContext | undefined
 const buffers = new Map<string, Promise<AudioBuffer>>()
 
-// Sons gravados em public/sounds (créditos em CREDITOS.txt). Ficam decodificados na
+// Sons em public/sounds (créditos em CREDITOS.txt). Ficam decodificados na
 // memória depois do primeiro uso, para tocar sem atraso.
 export type Sound = 'entrou' | 'saiu' | 'mutou' | 'desmutou' | 'tela-on' | 'tela-off' | 'mensagem' | 'tiro'
+
+const NATAL: Sound[] = ['entrou', 'saiu', 'mensagem']
 
 export function play(name: Sound, volume = 0.5) {
   ctx ??= new AudioContext()
   const audio = ctx
   audio.resume()
-  // No tema de natal os sons viram guizos e sinos; o tiro continua tiro.
-  const file = settings.theme === 'natal' && name !== 'tiro' ? `natal-${name}` : name
+  // No tema de natal, entrar, sair e mensagem viram guizos e sinos; o resto segue igual.
+  const file = settings.theme === 'natal' && NATAL.includes(name) ? `natal-${name}.wav` : name === 'tiro' ? 'tiro.wav' : `${name}.ogg`
   if (!buffers.has(file)) {
-    const decoded = fetch(`/sounds/${file}.wav`).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
+    const decoded = fetch(`/sounds/${file}`).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
     decoded.catch(() => buffers.delete(file))
     buffers.set(file, decoded)
   }

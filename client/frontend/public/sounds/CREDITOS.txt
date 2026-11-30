@@ -1,11 +1,14 @@
 Sons de interface (entrou, saiu, mutou, desmutou, tela-on, tela-off, mensagem):
-  Kenney, "Interface Sounds", CC0 1.0. https://kenney.nl/assets/interface-sounds
+  Google, Material Design sound resources, CC-BY 4.0.
+  https://creativecommons.org/licenses/by/4.0/
+  Arquivos: state-change_confirm-up/down, ui_lock/unlock, navigation_forward/backward-selection,
+  notification_simple-01. Cópia usada: https://github.com/nana-4/materia-sound-theme
 
 Tiro (primeiro disparo de cz.wav, cortado e em mono):
   Vincent Sevedge, pacote "Gunshot sounds", Creative Commons Attribution 3.0.
   https://opengameart.org/content/gunshot-sounds
 
-Sons de natal (natal-*, cortados, em mono e alguns com o tom alterado):
+Sons de natal (natal-entrou, natal-saiu, natal-mensagem; cortados, em mono e com o tom alterado):
   Guizos: "Sleigh bells.wav", The Midnite Wolf, CC0. https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav
   Sinos: "clock-chime-tubebells-handbells-vibes.wav", gsb1039, CC0.
     https://commons.wikimedia.org/wiki/File:415061_gsb1039_clock-chime-tubebells-handbells-vibes.wav
