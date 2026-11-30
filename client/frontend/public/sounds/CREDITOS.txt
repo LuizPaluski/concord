@@ -4,3 +4,8 @@ Sons de interface (entrou, saiu, mutou, desmutou, tela-on, tela-off, mensagem):
 Tiro (primeiro disparo de cz.wav, cortado e em mono):
   Vincent Sevedge, pacote "Gunshot sounds", Creative Commons Attribution 3.0.
   https://opengameart.org/content/gunshot-sounds
+
+Sons de natal (natal-*, cortados, em mono e alguns com o tom alterado):
+  Guizos: "Sleigh bells.wav", The Midnite Wolf, CC0. https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav
+  Sinos: "clock-chime-tubebells-handbells-vibes.wav", gsb1039, CC0.
+    https://commons.wikimedia.org/wiki/File:415061_gsb1039_clock-chime-tubebells-handbells-vibes.wav

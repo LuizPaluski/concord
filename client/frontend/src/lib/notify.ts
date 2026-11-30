@@ -11,12 +11,14 @@ export function play(name: Sound, volume = 0.5) {
   ctx ??= new AudioContext()
   const audio = ctx
   audio.resume()
-  if (!buffers.has(name)) {
-    const decoded = fetch(`/sounds/${name}.wav`).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
-    decoded.catch(() => buffers.delete(name))
-    buffers.set(name, decoded)
+  // No tema de natal os sons viram guizos e sinos; o tiro continua tiro.
+  const file = settings.theme === 'natal' && name !== 'tiro' ? `natal-${name}` : name
+  if (!buffers.has(file)) {
+    const decoded = fetch(`/sounds/${file}.wav`).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
+    decoded.catch(() => buffers.delete(file))
+    buffers.set(file, decoded)
   }
-  buffers.get(name)!.then((buffer) => {
+  buffers.get(file)!.then((buffer) => {
     const src = audio.createBufferSource()
     const gain = audio.createGain()
     src.buffer = buffer
