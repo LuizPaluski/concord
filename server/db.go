@@ -123,6 +123,9 @@ CREATE TABLE poll_votes (
 	PRIMARY KEY (message_id, user_id)
 );
 `,
+	`
+ALTER TABLE messages ADD COLUMN game TEXT;
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

@@ -24,6 +24,7 @@ type message struct {
 	EditedAt  int64       `json:"editedAt,omitempty"`
 	Reactions []reaction  `json:"reactions"`
 	Poll      *poll       `json:"poll,omitempty"`
+	Game      *game       `json:"game,omitempty"`
 	CreatedAt int64       `json:"createdAt"`
 }
 
@@ -91,7 +92,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 	}
 	rows, err := s.db.Query(`
 		SELECT m.id, m.channel_id, u.name, u.id, m.body, m.created_at, coalesce(m.edited_at, 0),
-			f.id, f.mime, f.name, f.size, p.id, pu.name, p.body, m.poll
+			f.id, f.mime, f.name, f.size, p.id, pu.name, p.body, m.poll, m.game
 		FROM messages m
 		JOIN users u ON u.id = m.user_id
 		LEFT JOIN files f ON f.id = m.file_id
@@ -107,10 +108,10 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 	msgs := []message{}
 	for rows.Next() {
 		m := message{Reactions: []reaction{}}
-		var fid, fmime, fname, pAuthor, pBody, pollRaw sql.NullString
+		var fid, fmime, fname, pAuthor, pBody, pollRaw, gameRaw sql.NullString
 		var fsize, pid sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Channel, &m.Author, &m.AuthorID, &m.Body, &m.CreatedAt, &m.EditedAt,
-			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody, &pollRaw); err != nil {
+			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody, &pollRaw, &gameRaw); err != nil {
 			fail(w, err)
 			return
 		}
@@ -123,6 +124,10 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 		var stored storedPoll
 		if pollRaw.Valid && json.Unmarshal([]byte(pollRaw.String), &stored) == nil {
 			m.Poll = stored.withoutVotes()
+		}
+		var g game
+		if gameRaw.Valid && json.Unmarshal([]byte(gameRaw.String), &g) == nil {
+			m.Game = g.public()
 		}
 		msgs = append(msgs, m)
 	}

@@ -7,6 +7,7 @@
   import MessageBody from './lib/MessageBody.svelte'
   import Name from './lib/Name.svelte'
   import Poll from './lib/Poll.svelte'
+  import Game from './lib/Game.svelte'
 
   let {
     m,
@@ -100,6 +101,7 @@
       {/if}
       {#if m.file}<Attachment file={m.file} {onview} />{/if}
       {#if m.poll}<Poll id={m.id} poll={m.poll} {onerror} />{/if}
+      {#if m.game}<Game id={m.id} game={m.game} author={m.author} createdAt={m.createdAt} {onerror} />{/if}
       {#if m.reactions?.length}
         <div class="reactions">
           {#each m.reactions as r (r.emoji)}

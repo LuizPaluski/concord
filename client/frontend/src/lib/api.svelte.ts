@@ -16,6 +16,7 @@ export type Message = {
   editedAt?: number
   reactions: Reaction[]
   poll?: Poll
+  game?: Game
   createdAt: number
 }
 export type DM = { channel: number; user: string; last: number }
@@ -30,6 +31,16 @@ export type Presence = {
   game: string
 }
 export type Poll = { question: string; options: { text: string; votes: string[] }[] }
+// Jogo do chat. No jokenpô em andamento picks vem vazio e played diz quem já escolheu.
+export type Game = {
+  kind: 'dado' | 'moeda' | 'sorteio' | 'jokenpo'
+  sides?: number
+  pool?: string[]
+  players?: string[]
+  result?: string
+  picks?: Record<string, string>
+  played?: string[]
+}
 type Session = { server: string; token: string; user: User }
 
 const saved = localStorage.getItem('concord.session')

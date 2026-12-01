@@ -19,6 +19,7 @@
   import Stage from './Stage.svelte'
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
+  import GamesMenu from './GamesMenu.svelte'
   import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
@@ -70,6 +71,7 @@
   let board = $state(false)
   let statusOpen = $state(false)
   let pollOpen = $state(false)
+  let gamesOpen = $state(false)
   let watch = $state<Watch | null>(null)
   let game = $state('')
   let idle = $state(false)
@@ -245,6 +247,10 @@
     else if (ev.type === 'poll') {
       const m = messages.find((x) => x.id === ev.message)
       if (m) m.poll = ev.poll
+    }
+    else if (ev.type === 'game') {
+      const m = messages.find((x) => x.id === ev.message)
+      if (m) m.game = ev.game
     }
     else if (ev.type === 'spotify') spotify.onJam(ev.jam)
     else if (ev.type === 'release') window.dispatchEvent(new Event('concord:release'))
@@ -497,7 +503,7 @@
       .join('')
 </script>
 
-<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false), (board = false), (statusOpen = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
+<svelte:window onclick={() => ((card = listenMenu = null), (menu = false), (emojiOpen = false), (board = false), (statusOpen = false), (gamesOpen = false))} onkeydown={(e) => e.key === 'Escape' && ((card = listenMenu = null), (menu = false))} />
 
 <div class="shell" class:no-members={!showMembers || current?.kind !== 'text' || serverId === 0}>
   <nav class="rail" aria-label="Grupos">
@@ -736,6 +742,20 @@
           </div>
         {/if}
         <div class="compose-row">
+          <button type="button" class="attach poll-btn" title="Jogos: dado, moeda, sorteio e pedra, papel e tesoura" aria-label="Jogos" onclick={(e) => (e.stopPropagation(), (gamesOpen = !gamesOpen))}><Icon name="dice" size={22} /></button>
+          {#if gamesOpen && current}
+            <div class="games-pop">
+              <GamesMenu
+                rivals={serverId === 0 ? [current.name] : roster.filter((n) => n !== me.name)}
+                pool={voice.channel ? members(voice.channel).map((p) => p.name) : serverId === 0 ? [me.name, current.name] : roster.filter((n) => online.has(n))}
+                poolLabel={voice.channel ? 'quem está na call' : serverId === 0 ? 'vocês dois' : 'quem está online'}
+                onstart={(g) => {
+                  gamesOpen = false
+                  api(`/api/channels/${currentId}/games`, { method: 'POST', body: g }).catch(notify)
+                }}
+              />
+            </div>
+          {/if}
           <button type="button" class="attach poll-btn" title="Criar enquete" aria-label="Criar enquete" onclick={() => (pollOpen = true)}><Icon name="chart" size={22} /></button>
           <label class="attach" title="Enviar foto ou vídeo">
             <Icon name="plusCircle" size={22} />
@@ -989,6 +1009,13 @@
 
   .poll-btn {
     margin-top: 9px;
+  }
+
+  .games-pop {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    z-index: 8;
   }
 
   .board-pop {

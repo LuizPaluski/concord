@@ -73,6 +73,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/messages/{id}/reactions", s.auth(s.react))
 	mux.HandleFunc("POST /api/messages/{id}/vote", s.auth(s.vote))
 	mux.HandleFunc("POST /api/channels/{id}/polls", s.auth(s.createPoll))
+	mux.HandleFunc("POST /api/channels/{id}/games", s.auth(s.createGame))
+	mux.HandleFunc("POST /api/messages/{id}/play", s.auth(s.play))
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))

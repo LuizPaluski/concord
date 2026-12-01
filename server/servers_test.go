@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -709,4 +710,69 @@ func TestFilaDoYouTube(t *testing.T) {
 	expect("ccccccccccc", "eeeeeeeeeee")
 	send(a, "stop", "")
 	expect("", "")
+}
+
+func TestMinijogos(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto, caio session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	for _, s := range []*session{&beto, &caio} {
+		var inv struct{ Code string }
+		h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+		h.call("POST", "/api/register", "", credentials{inv.Code, map[*session]string{&beto: "beto", &caio: "caio"}[s], "senha-forte"}, 200, s)
+	}
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	games := "/api/channels/" + itoa(chans[0].ID) + "/games"
+
+	for range 50 {
+		var m message
+		h.call("POST", games, ana.Token, map[string]any{"kind": "dado", "sides": 20}, 200, &m)
+		if n, _ := strconv.Atoi(m.Game.Result); n < 1 || n > 20 {
+			t.Fatalf("dado de 20 deu %q", m.Game.Result)
+		}
+	}
+	h.call("POST", games, ana.Token, map[string]any{"kind": "dado", "sides": 1}, 400, nil)
+
+	var coin message
+	h.call("POST", games, ana.Token, map[string]any{"kind": "moeda"}, 200, &coin)
+	if coin.Game.Result != "cara" && coin.Game.Result != "coroa" {
+		t.Fatalf("moeda deu %q", coin.Game.Result)
+	}
+
+	var draw message
+	h.call("POST", games, ana.Token, map[string]any{"kind": "sorteio", "pool": []string{"ana", " beto ", "ana"}}, 200, &draw)
+	if len(draw.Game.Pool) != 2 || !slices.Contains(draw.Game.Pool, draw.Game.Result) {
+		t.Fatalf("sorteio errado: %+v", draw.Game)
+	}
+	h.call("POST", games, ana.Token, map[string]any{"kind": "sorteio", "pool": []string{"ana", "ana"}}, 400, nil)
+
+	h.call("POST", games, ana.Token, map[string]any{"kind": "jokenpo", "opponent": "ana"}, 400, nil)
+	var duel message
+	h.call("POST", games, ana.Token, map[string]any{"kind": "jokenpo", "opponent": "beto"}, 200, &duel)
+	play := "/api/messages/" + itoa(duel.ID) + "/play"
+	seen := func() *game {
+		var msgs []message
+		h.call("GET", "/api/channels/"+itoa(chans[0].ID)+"/messages", caio.Token, nil, 200, &msgs)
+		for _, m := range msgs {
+			if m.ID == duel.ID {
+				return m.Game
+			}
+		}
+		t.Fatal("desafio sumiu")
+		return nil
+	}
+
+	h.call("POST", play, ana.Token, map[string]string{"choice": "pedra"}, 204, nil)
+	if g := seen(); g.Picks != nil || !slices.Equal(g.Played, []string{"ana"}) || g.Result != "" {
+		t.Fatalf("jogada da ana vazou antes da hora: %+v", g)
+	}
+	h.call("POST", play, ana.Token, map[string]string{"choice": "papel"}, 409, nil)
+	h.call("POST", play, caio.Token, map[string]string{"choice": "papel"}, 403, nil)
+	h.call("POST", play, beto.Token, map[string]string{"choice": "lagarto"}, 400, nil)
+	h.call("POST", play, beto.Token, map[string]string{"choice": "tesoura"}, 204, nil)
+	if g := seen(); g.Picks["ana"] != "pedra" || g.Picks["beto"] != "tesoura" || g.Result != "ana" {
+		t.Fatalf("resultado errado: %+v", g)
+	}
 }
