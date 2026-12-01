@@ -118,6 +118,7 @@
   const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game, music: myMusic } })
   // Jogo vem antes da música: quem joga com música de fundo está, antes de tudo, jogando.
   const activity = (p?: { game: string; music?: string }) => (p?.game ? `Jogando ${p.game}` : p?.music ? `Ouvindo ${p.music}` : '')
+  const myLine = $derived(activity({ game, music: myMusic }) || settings.statusText || STATUS_LABEL[myStatus])
 
   let ws: WebSocket | undefined
   let stopped = false
@@ -658,7 +659,7 @@
         <Avatar name={me.name} size={32} online={myStatus === 'invisible' ? 'offline' : myStatus} ring="var(--panel)" />
         <span>
           <strong><Name name={me.name} /></strong>
-          <small>{activity({ game, music: myMusic }) || settings.statusText || STATUS_LABEL[myStatus]}</small>
+          <small title={myLine}>{myLine}</small>
         </span>
       </button>
       {#if statusOpen}
@@ -1142,6 +1143,9 @@
   .who small {
     font-size: 12px;
     color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .chat {
