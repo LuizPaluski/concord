@@ -268,6 +268,18 @@
           </div>
         </section>
       {/if}
+      {#if desktop}
+        <h3>Música</h3>
+        <section>
+          <label class="row">
+            <span>
+              <strong>Mostrar o que estou ouvindo</strong>
+              <small>Põe no seu status a música que o app do Spotify está tocando no PC.</small>
+            </span>
+            <input type="checkbox" class="switch" bind:checked={settings.showMusic} />
+          </label>
+        </section>
+      {/if}
       {#if spotify.available}
         <h3>Spotify</h3>
         <section>

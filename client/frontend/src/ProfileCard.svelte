@@ -8,7 +8,7 @@
     online = false,
     status,
     onmessage,
-  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string }; onmessage?: () => void } = $props()
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string }; onmessage?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -22,6 +22,7 @@
     <h3><Name name={profile.name} {profile} /></h3>
     {#if status?.text}<p class="status">{status.text}</p>{/if}
     {#if status?.game}<p class="game">Jogando <strong>{status.game}</strong></p>{/if}
+    {#if status?.music}<p class="game">Ouvindo <strong>{status.music}</strong></p>{/if}
     {#if profile.bio}
       <div class="about">
         <h4>Sobre mim</h4>

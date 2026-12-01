@@ -8,6 +8,7 @@
 //	concord-audio window <hwnd>   o processo dono da janela
 //	concord-audio keys            teclas e botões do mouse, para o apertar para falar
 //	concord-audio input           aperta teclas e mexe o mouse (controle remoto)
+//	concord-audio spotify         a música que o app do Spotify está tocando
 package main
 
 import (
@@ -151,6 +152,9 @@ func main() {
 		io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}()
+	if len(os.Args) == 2 && os.Args[1] == "spotify" {
+		watchSpotify()
+	}
 	if len(os.Args) == 2 && os.Args[1] == "keys" {
 		if err := watchKeys(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

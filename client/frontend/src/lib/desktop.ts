@@ -12,9 +12,10 @@ type Desktop = {
   startScreenAudio(id: string, onChunk: (pcm: Uint8Array) => void, onError: (message: string) => void): Promise<void>
   stopScreenAudio(): Promise<void>
   setMuteKey(accelerator: string): Promise<boolean>
-  presence(): Promise<{ game: string; idle: boolean }>
+  presence(): Promise<{ game: string; music: string; idle: boolean }>
   onGame(fn: (game: string) => void): void
   onIdle(fn: (idle: boolean) => void): void
+  onMusic(fn: (music: string) => void): void
   watchKeys(on: boolean): Promise<void>
   onKeyEvent(fn: (down: boolean, vk: number) => void): void
   onMuteKey(fn: () => void): void

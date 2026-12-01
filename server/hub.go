@@ -16,11 +16,12 @@ type client struct {
 	lastSound time.Time
 }
 
-// status é o que a pessoa mostra para os outros: disponibilidade, frase e jogo aberto.
+// status é o que a pessoa mostra para os outros: disponibilidade, frase, jogo aberto e música tocando.
 type status struct {
 	State string `json:"status"` // online, idle, dnd ou invisible
 	Text  string `json:"text"`
 	Game  string `json:"game"`
+	Music string `json:"music"`
 }
 
 // voiceState é o que o cliente conta de si na call; Channel 0 é fora de call.

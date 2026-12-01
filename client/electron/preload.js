@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('desktop', {
   presence: () => ipcRenderer.invoke('presence:current'),
   onGame: (fn) => ipcRenderer.on('presence:game', (_, game) => fn(game)),
   onIdle: (fn) => ipcRenderer.on('presence:idle', (_, idle) => fn(idle)),
+  onMusic: (fn) => ipcRenderer.on('presence:music', (_, music) => fn(music)),
   watchKeys: (on) => ipcRenderer.invoke('keys:watch', on),
   onKeyEvent: (fn) => ipcRenderer.on('keys:event', (_, down, vk) => fn(down, vk)),
   onMuteKey: (fn) => ipcRenderer.on('hotkey:mute', () => fn()),

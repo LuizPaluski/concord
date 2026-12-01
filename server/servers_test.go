@@ -566,10 +566,10 @@ func TestEnqueteEStatus(t *testing.T) {
 			}
 		}
 	}
-	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "dnd", "text": "focado", "game": "Valorant"}})
+	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "dnd", "text": "focado", "game": "Valorant", "music": "Skank - Ainda Gosto Dela"}})
 	presenceOf(func(us []presence) bool {
 		return slices.ContainsFunc(us, func(p presence) bool {
-			return p.Name == "beto" && p.State == "dnd" && p.Game == "Valorant" && p.Text == "focado"
+			return p.Name == "beto" && p.State == "dnd" && p.Game == "Valorant" && p.Text == "focado" && p.Music == "Skank - Ainda Gosto Dela"
 		})
 	})
 	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "invisible"}})

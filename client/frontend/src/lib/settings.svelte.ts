@@ -38,6 +38,7 @@ type Settings = {
   status: 'online' | 'idle' | 'dnd' | 'invisible'
   statusText: string
   snow: boolean
+  showMusic: boolean
 }
 
 export type Listen = { volume: number; muted: boolean; screenVolume: number; screenMuted: boolean }
@@ -65,6 +66,7 @@ export const settings = $state<Settings>({
   status: 'online',
   statusText: '',
   snow: true,
+  showMusic: true,
   ...JSON.parse(localStorage.getItem(KEY) ?? '{}'),
 })
 

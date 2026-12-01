@@ -221,6 +221,7 @@ const GAMES = {
   'monsterhunterwilds.exe': 'Monster Hunter Wilds',
 }
 let lastGame = ''
+let lastMusic = ''
 let lastIdle = false
 
 function watchPresence() {
@@ -239,9 +240,20 @@ function watchPresence() {
   }
   tick()
   setInterval(tick, 20_000)
+
+  // "Ouvindo X": o concord-audio avisa quando muda a música do app do Spotify.
+  const spotify = spawn(AUDIO_HELPER, ['spotify'], { windowsHide: true })
+  let pending = ''
+  spotify.stdout.setEncoding('utf8')
+  spotify.stdout.on('data', (text) => {
+    const lines = (pending + text).split('\n')
+    pending = lines.pop()
+    for (const line of lines) send('presence:music', (lastMusic = line.trim()))
+  })
+  spotify.on('error', () => {})
 }
 
-ipcMain.handle('presence:current', () => ({ game: lastGame, idle: lastIdle }))
+ipcMain.handle('presence:current', () => ({ game: lastGame, music: lastMusic, idle: lastIdle }))
 
 // Apertar para falar: o concord-audio lê teclas e botões do mouse do Windows inteiro,
 // porque o atalho global do Electron não avisa quando a tecla é solta.

@@ -422,9 +422,9 @@ func (s *server) stopSounds(c *client) {
 }
 
 func validStatus(st status) (status, bool) {
-	st.Text, st.Game = strings.TrimSpace(st.Text), strings.TrimSpace(st.Game)
+	st.Text, st.Game, st.Music = strings.TrimSpace(st.Text), strings.TrimSpace(st.Game), strings.TrimSpace(st.Music)
 	ok := slices.Contains([]string{"online", "idle", "dnd", "invisible"}, st.State) &&
-		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64
+		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64 && utf8.RuneCountInString(st.Music) <= 128
 	return st, ok
 }
 

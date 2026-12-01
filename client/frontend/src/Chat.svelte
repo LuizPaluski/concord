@@ -82,10 +82,12 @@
   })
   let watch = $state<Watch | null>(null)
   let game = $state('')
+  let music = $state('')
   let idle = $state(false)
   if (desktop) {
-    desktop.presence().then((p) => ((game = p.game), (idle = p.idle)))
+    desktop.presence().then((p) => ((game = p.game), (music = p.music), (idle = p.idle)))
     desktop.onGame((g) => (game = g))
+    desktop.onMusic((m) => (music = m))
     desktop.onIdle((i) => (idle = i))
   }
   const STATUS_LABEL = { online: 'Online', idle: 'Ausente', dnd: 'Não perturbe', invisible: 'Invisível' }
@@ -112,7 +114,10 @@
   const statusOf = (name: string) => presenceOf(name)?.status ?? ''
   // Fica ausente sozinho depois de 10 min sem mexer, a não ser que tenha escolhido outro status.
   const myStatus = $derived(settings.status === 'online' && idle ? 'idle' : settings.status)
-  const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game } })
+  const myMusic = $derived(settings.showMusic ? music.slice(0, 128) : '')
+  const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game, music: myMusic } })
+  // Jogo vem antes da música: quem joga com música de fundo está, antes de tudo, jogando.
+  const activity = (p?: { game: string; music?: string }) => (p?.game ? `Jogando ${p.game}` : p?.music ? `Ouvindo ${p.music}` : '')
 
   let ws: WebSocket | undefined
   let stopped = false
@@ -653,7 +658,7 @@
         <Avatar name={me.name} size={32} online={myStatus === 'invisible' ? 'offline' : myStatus} ring="var(--panel)" />
         <span>
           <strong><Name name={me.name} /></strong>
-          <small>{game ? `Jogando ${game}` : settings.statusText || STATUS_LABEL[myStatus]}</small>
+          <small>{activity({ game, music: myMusic }) || settings.statusText || STATUS_LABEL[myStatus]}</small>
         </span>
       </button>
       {#if statusOpen}
@@ -807,8 +812,8 @@
                 <Avatar {name} size={32} online={statusOf(name)} />
                 <span class="name">
                   <Name {name} />
-                  {#if presenceOf(name)?.game || presenceOf(name)?.text}
-                    <small>{presenceOf(name)?.game ? `Jogando ${presenceOf(name)?.game}` : presenceOf(name)?.text}</small>
+                  {#if activity(presenceOf(name)) || presenceOf(name)?.text}
+                    <small>{activity(presenceOf(name)) || presenceOf(name)?.text}</small>
                   {/if}
                 </span>
                 {#if presence.find((p) => p.name === name)?.voice}<span class="in-voice" title="Em canal de voz"><Icon name="volume" size={16} /></span>{/if}
@@ -831,7 +836,7 @@
       <ProfileCard
         profile={people[card.name]}
         online={card.name === me.name ? myStatus : statusOf(card.name)}
-        status={card.name === me.name ? { text: settings.statusText, game } : presenceOf(card.name)}
+        status={card.name === me.name ? { text: settings.statusText, game, music: myMusic } : presenceOf(card.name)}
        onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
     </div>
   {/if}
