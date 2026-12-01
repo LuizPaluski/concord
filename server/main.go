@@ -23,8 +23,9 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		// 0.19.0: soundboard sem sobreposição. Subir junto com a release, nunca antes.
-		minClient: "0.19.0",
+		// 0.20.0: fila do YouTube. Subir só depois da release estar publicada.
+		minClient: "0.20.0",
+		yt:        oembed,
 		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {

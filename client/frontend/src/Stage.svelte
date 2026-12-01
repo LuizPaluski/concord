@@ -5,7 +5,7 @@
   import Name from './lib/Name.svelte'
   import VoiceStatus from './lib/VoiceStatus.svelte'
   import AskText from './lib/AskText.svelte'
-  import WatchPlayer, { videoId, type Watch, type WatchState } from './WatchPlayer.svelte'
+  import WatchPlayer, { videoId, type Watch, type WatchAction } from './WatchPlayer.svelte'
   import { settings } from './lib/settings.svelte'
   import { voice } from './lib/voice.svelte'
   import Icon from './lib/Icon.svelte'
@@ -20,7 +20,7 @@
     onwatch,
   }: { channel: Channel; members: Presence[]; onerror: (err: unknown) => void; onmenu: (e: MouseEvent, name: string) => void; onjoin: () => void
     watch: Watch | null
-    onwatch: (state: WatchState | null) => void
+    onwatch: (a: WatchAction) => void
   } = $props()
 
   let asking = $state(false)
@@ -29,7 +29,7 @@
     const id = videoId(link)
     if (!id) return onerror('Link do YouTube inválido.')
     asking = false
-    onwatch({ video: id, playing: true, position: 0 })
+    onwatch({ action: 'add', video: id })
   }
 
   const joined = $derived(voice.channel === channel.id)
@@ -51,7 +51,7 @@
   </header>
 
   <div class="content">
-    {#if joined && watch}<WatchPlayer {watch} onchange={onwatch} />{/if}
+    {#if joined && watch}<WatchPlayer {watch} onaction={onwatch} />{/if}
     {#if joined && voice.screens.length}
       {#if main}
         <div class="screens single" class:full={hidden}>

@@ -34,8 +34,8 @@ type voiceState struct {
 type hub struct {
 	mu      sync.Mutex
 	clients map[*client]struct{}
-	jams    map[int64]jam // música do Spotify compartilhada em cada canal de voz
-	watches map[int64]jam // vídeo do YouTube assistido junto em cada canal de voz
+	jams    map[int64]jam    // música do Spotify compartilhada em cada canal de voz
+	watches map[int64]*watch // YouTube assistido junto em cada canal de voz
 }
 
 // jam é o que o anfitrião está tocando; o estado vai e volta como o cliente mandou.
@@ -54,7 +54,7 @@ type presence struct {
 }
 
 func newHub() *hub {
-	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}, watches: map[int64]jam{}}
+	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}, watches: map[int64]*watch{}}
 }
 
 func (h *hub) add(c *client) {
@@ -92,8 +92,8 @@ func (h *hub) setVoice(c *client, state voiceState) {
 		if j, ok := h.jams[state.Channel]; ok {
 			h.sendLocked([]int64{c.user.ID}, map[string]any{"type": "spotify", "jam": j})
 		}
-		if wt, ok := h.watches[state.Channel]; ok {
-			h.sendLocked([]int64{c.user.ID}, map[string]any{"type": "watch", "watch": wt})
+		if w, ok := h.watches[state.Channel]; ok {
+			h.sendLocked([]int64{c.user.ID}, map[string]any{"type": "watch", "watch": w})
 		}
 	}
 	h.broadcastPresenceLocked()
@@ -128,36 +128,6 @@ func (h *hub) shareJam(c *client, state json.RawMessage) {
 	j := jam{c.user.Name, state}
 	h.jams[channel] = j
 	h.sendVoiceLocked(channel, map[string]any{"type": "spotify", "jam": j})
-}
-
-// shareWatch troca o vídeo assistido junto. Qualquer um da call controla; vazio encerra.
-func (h *hub) shareWatch(c *client, state json.RawMessage) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	channel := c.voice.Channel
-	if channel == 0 {
-		return
-	}
-	if len(state) == 0 || string(state) == "null" {
-		delete(h.watches, channel)
-		h.sendVoiceLocked(channel, map[string]any{"type": "watch", "watch": nil})
-		return
-	}
-	wt := jam{c.user.Name, state}
-	h.watches[channel] = wt
-	h.sendVoiceLocked(channel, map[string]any{"type": "watch", "watch": wt})
-}
-
-func (h *hub) endWatchIfEmptyLocked(channel int64) {
-	if _, ok := h.watches[channel]; !ok {
-		return
-	}
-	for c := range h.clients {
-		if c.voice.Channel == channel {
-			return
-		}
-	}
-	delete(h.watches, channel)
 }
 
 func (h *hub) endJamLocked(c *client, channel int64) {

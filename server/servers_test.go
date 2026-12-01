@@ -586,3 +586,127 @@ func TestSniffMP3SemID3(t *testing.T) {
 		t.Fatal("HTML não pode passar como MP3")
 	}
 }
+
+func TestFilaDoYouTube(t *testing.T) {
+	h := newHarness(t)
+	h.s.yt = func(id string) (video, error) {
+		if id == "bloqueado00" {
+			return video{}, errVideoBlocked
+		}
+		return video{ID: id, Title: "título " + id}, nil
+	}
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(token string) *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		wsjson.Write(ctx, conn, map[string]any{"type": "voice", "channel": chans[1].ID})
+		return conn
+	}
+	a, b := dial(ana.Token), dial(beto.Token)
+	for inCall := 0; inCall < 2; {
+		var ev struct{ Users []presence }
+		if err := wsjson.Read(ctx, a, &ev); err != nil {
+			t.Fatal(err)
+		}
+		inCall = 0
+		for _, u := range ev.Users {
+			if u.Voice == chans[1].ID {
+				inCall++
+			}
+		}
+	}
+
+	send := func(conn *websocket.Conn, action, id string) {
+		wsjson.Write(ctx, conn, map[string]any{"type": "watch", "action": action, "video": id})
+	}
+	// next devolve o próximo evento de YouTube que a ana recebe.
+	next := func() (w *watch, errMsg string) {
+		for {
+			var ev struct {
+				Type  string
+				Watch *watch
+				Error string
+			}
+			if err := wsjson.Read(ctx, a, &ev); err != nil {
+				t.Fatal(err)
+			}
+			switch ev.Type {
+			case "watch":
+				return ev.Watch, ""
+			case "watch.error":
+				return nil, ev.Error
+			}
+		}
+	}
+	ids := func(vs []video) string {
+		var out []string
+		for _, v := range vs {
+			out = append(out, v.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	expect := func(current, queue string) {
+		t.Helper()
+		w, e := next()
+		got := "nil"
+		if w != nil {
+			got = w.Current.ID + "|" + ids(w.Queue)
+		}
+		if want := current + "|" + queue; current == "" && w != nil || current != "" && got != want || e != "" {
+			t.Fatalf("esperado %s|%s, veio %s (erro %q)", current, queue, got, e)
+		}
+	}
+	expectErr := func(want error) {
+		t.Helper()
+		if _, e := next(); e != want.Error() {
+			t.Fatalf("esperado erro %q, veio %q", want, e)
+		}
+	}
+
+	send(a, "add", "aaaaaaaaaaa")
+	expect("aaaaaaaaaaa", "")
+	send(a, "add", "aaaaaaaaaaa")
+	expectErr(errVideoPlaying)
+	send(a, "add", "bbbbbbbbbbb")
+	expect("aaaaaaaaaaa", "bbbbbbbbbbb")
+	send(a, "add", "bbbbbbbbbbb")
+	expectErr(errVideoQueued)
+	send(a, "add", "bloqueado00")
+	expectErr(errVideoBlocked)
+
+	// Os dois apps avisam o fim do mesmo vídeo: só pode pular uma vez.
+	send(b, "skip", "aaaaaaaaaaa")
+	send(a, "skip", "aaaaaaaaaaa")
+	expect("bbbbbbbbbbb", "")
+	send(a, "add", "ccccccccccc")
+	expect("bbbbbbbbbbb", "ccccccccccc")
+
+	send(a, "skip", "bbbbbbbbbbb")
+	expect("ccccccccccc", "")
+	send(a, "add", "aaaaaaaaaaa")
+	expectErr(errVideoTwice)
+
+	send(a, "add", "ddddddddddd")
+	expect("ccccccccccc", "ddddddddddd")
+	send(a, "add", "eeeeeeeeeee")
+	expect("ccccccccccc", "ddddddddddd,eeeeeeeeeee")
+	send(a, "top", "eeeeeeeeeee")
+	expect("ccccccccccc", "eeeeeeeeeee,ddddddddddd")
+	send(a, "remove", "ddddddddddd")
+	expect("ccccccccccc", "eeeeeeeeeee")
+	send(a, "stop", "")
+	expect("", "")
+}

@@ -27,6 +27,7 @@ type server struct {
 	spotify string // Client ID do app do Spotify de quem hospeda; vazio esconde o recurso
 	// minClient barra apps mais velhos que essa versão; vazio libera todos.
 	minClient string
+	yt        func(id string) (video, error) // título do vídeo; trocado nos testes
 }
 
 type user struct {
@@ -364,6 +365,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			Sound  int64           `json:"sound"`
 			Status status          `json:"presence"`
 			voiceState
+			watchAction
 		}
 		if err := wsjson.Read(ctx, conn, &ev); err != nil {
 			return
@@ -376,7 +378,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 		case "spotify":
 			s.hub.shareJam(c, ev.State)
 		case "watch":
-			s.hub.shareWatch(c, ev.State)
+			s.watchAction(c, ev.watchAction)
 		case "typing":
 			s.typing(c.user, ev.Channel)
 		case "sound":

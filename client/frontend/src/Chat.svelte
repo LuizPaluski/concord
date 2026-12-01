@@ -19,7 +19,7 @@
   import Stage from './Stage.svelte'
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
-  import type { Watch, WatchState } from './WatchPlayer.svelte'
+  import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
   import SpotifyBar from './SpotifyBar.svelte'
@@ -112,7 +112,14 @@
     spotify.configure(auth.session!.server)
     connect(false)
     if (settings.notify) askPermission()
+    // Botão "Pôr na fila" dos links do YouTube no chat.
+    const queueLink = (e: Event) => {
+      if (!voice.channel) return notify('Entre numa call para assistir junto.')
+      sendWatch({ action: 'add', video: (e as CustomEvent<string>).detail })
+    }
+    window.addEventListener('concord:fila', queueLink)
     return () => {
+      window.removeEventListener('concord:fila', queueLink)
       stopped = true
       ws?.close()
       voice.leave()
@@ -139,7 +146,7 @@
     if (ws?.readyState === WebSocket.OPEN) ws.send(msg)
   })
 
-  const sendWatch = (state: WatchState | null) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'watch', state }))
+  const sendWatch = (a: WatchAction) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'watch', ...a }))
 
   $effect(() => {
     if (!voice.notice) return
@@ -234,6 +241,7 @@
     else if (ev.type === 'sound') voice.playSound(ev.file)
     else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
+    else if (ev.type === 'watch.error') notify(ev.error)
     else if (ev.type === 'poll') {
       const m = messages.find((x) => x.id === ev.message)
       if (m) m.poll = ev.poll
