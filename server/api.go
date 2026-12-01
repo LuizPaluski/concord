@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -424,8 +425,18 @@ func (s *server) stopSounds(c *client) {
 func validStatus(st status) (status, bool) {
 	st.Text, st.Game, st.Music = strings.TrimSpace(st.Text), strings.TrimSpace(st.Game), strings.TrimSpace(st.Music)
 	ok := slices.Contains([]string{"online", "idle", "dnd", "invisible"}, st.State) &&
-		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64 && utf8.RuneCountInString(st.Music) <= 128
+		utf8.RuneCountInString(st.Text) <= 64 && utf8.RuneCountInString(st.Game) <= 64 && utf8.RuneCountInString(st.Music) <= 128 && coverArt(st.Art)
 	return st, ok
+}
+
+// Capa de álbum só do servidor de imagens da Apple: link qualquer no status serviria
+// para rastrear quem abre o perfil.
+func coverArt(link string) bool {
+	if link == "" {
+		return true
+	}
+	u, err := url.Parse(link)
+	return err == nil && u.Scheme == "https" && strings.HasSuffix(u.Hostname(), ".mzstatic.com") && len(link) <= 300
 }
 
 // config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.

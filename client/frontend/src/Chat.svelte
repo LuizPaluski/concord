@@ -83,6 +83,7 @@
   let watch = $state<Watch | null>(null)
   let game = $state('')
   let music = $state('')
+  let art = $state('')
   let idle = $state(false)
   if (desktop) {
     desktop.presence().then((p) => ((game = p.game), (music = p.music), (idle = p.idle)))
@@ -115,9 +116,23 @@
   // Fica ausente sozinho depois de 10 min sem mexer, a não ser que tenha escolhido outro status.
   const myStatus = $derived(settings.status === 'online' && idle ? 'idle' : settings.status)
   const myMusic = $derived(settings.showMusic ? music.slice(0, 128) : '')
-  const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game, music: myMusic } })
+  const statusMessage = () => JSON.stringify({ type: 'status', presence: { status: myStatus, text: settings.statusText, game, music: myMusic, art } })
   // Jogo vem antes da música: quem joga com música de fundo está, antes de tudo, jogando.
   const activity = (p?: { game: string; music?: string }) => (p?.game ? `Jogando ${p.game}` : p?.music ? `Ouvindo ${p.music}` : '')
+  // A capa vem da busca pública do iTunes, porque o título da janela do Spotify não traz imagem.
+  // Só vale resultado do mesmo artista: capa de outra música é pior que nenhuma.
+  $effect(() => {
+    const m = myMusic
+    art = ''
+    if (!m) return
+    fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: m.replace(' - ', ' '), entity: 'song', limit: '5', country: 'BR' }))
+      .then((r) => r.json())
+      .then((d: { results: { artistName: string; artworkUrl100: string }[] }) => {
+        const hit = d.results.find((r) => m.toLowerCase().startsWith(r.artistName.toLowerCase().split(/[,&]/)[0].trim()))
+        if (hit && myMusic === m) art = hit.artworkUrl100.replace('100x100bb', '160x160bb')
+      })
+      .catch(() => {})
+  })
   const myLine = $derived(activity({ game, music: myMusic }) || settings.statusText || STATUS_LABEL[myStatus])
 
   let ws: WebSocket | undefined
@@ -837,7 +852,7 @@
       <ProfileCard
         profile={people[card.name]}
         online={card.name === me.name ? myStatus : statusOf(card.name)}
-        status={card.name === me.name ? { text: settings.statusText, game, music: myMusic } : presenceOf(card.name)}
+        status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
        onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
     </div>
   {/if}
@@ -1232,6 +1247,7 @@
   }
 
   .end {
+    flex-shrink: 0;
     height: 24px;
   }
 

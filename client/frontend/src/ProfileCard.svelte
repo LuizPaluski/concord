@@ -8,7 +8,7 @@
     online = false,
     status,
     onmessage,
-  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string }; onmessage?: () => void } = $props()
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -22,7 +22,17 @@
     <h3><Name name={profile.name} {profile} /></h3>
     {#if status?.text}<p class="status">{status.text}</p>{/if}
     {#if status?.game}<p class="game">Jogando <strong>{status.game}</strong></p>{/if}
-    {#if status?.music}<p class="game">Ouvindo <strong>{status.music}</strong></p>{/if}
+    {#if status?.music}
+      {@const [artist, ...song] = status.music.split(' - ')}
+      <div class="music">
+        {#if status.art}<img src={status.art} alt="" />{/if}
+        <span>
+          <small>Ouvindo no Spotify</small>
+          <strong>{song.join(' - ')}</strong>
+          {artist}
+        </span>
+      </div>
+    {/if}
     {#if profile.bio}
       <div class="about">
         <h4>Sobre mim</h4>
@@ -96,6 +106,39 @@
   }
 
   .game strong {
+    color: var(--strong);
+  }
+
+  .music {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .music img {
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .music span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .music small {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .music strong {
     color: var(--strong);
   }
 

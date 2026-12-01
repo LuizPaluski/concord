@@ -566,16 +566,30 @@ func TestEnqueteEStatus(t *testing.T) {
 			}
 		}
 	}
-	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "dnd", "text": "focado", "game": "Valorant", "music": "Skank - Ainda Gosto Dela"}})
+	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "dnd", "text": "focado", "game": "Valorant", "music": "Skank - Ainda Gosto Dela", "art": "https://is1-ssl.mzstatic.com/capa.jpg"}})
 	presenceOf(func(us []presence) bool {
 		return slices.ContainsFunc(us, func(p presence) bool {
-			return p.Name == "beto" && p.State == "dnd" && p.Game == "Valorant" && p.Text == "focado" && p.Music == "Skank - Ainda Gosto Dela"
+			return p.Name == "beto" && p.State == "dnd" && p.Game == "Valorant" && p.Text == "focado" && p.Music == "Skank - Ainda Gosto Dela" && p.Art == "https://is1-ssl.mzstatic.com/capa.jpg"
 		})
 	})
 	wsjson.Write(ctx, b, map[string]any{"type": "status", "presence": map[string]string{"status": "invisible"}})
 	presenceOf(func(us []presence) bool {
 		return !slices.ContainsFunc(us, func(p presence) bool { return p.Name == "beto" })
 	})
+}
+
+func TestCapaSoDaApple(t *testing.T) {
+	for link, want := range map[string]bool{
+		"": true,
+		"https://is1-ssl.mzstatic.com/image/thumb/x/160x160bb.jpg": true,
+		"http://is1-ssl.mzstatic.com/x.jpg":                        false,
+		"https://rastreio.example/x.jpg":                           false,
+		"https://mzstatic.com.example/x.jpg":                       false,
+	} {
+		if _, ok := validStatus(status{State: "online", Art: link}); ok != want {
+			t.Errorf("%q: aceito=%v, queria %v", link, ok, want)
+		}
+	}
 }
 
 func TestSniffMP3SemID3(t *testing.T) {

@@ -22,6 +22,7 @@ type status struct {
 	Text  string `json:"text"`
 	Game  string `json:"game"`
 	Music string `json:"music"`
+	Art   string `json:"art"`
 }
 
 // voiceState é o que o cliente conta de si na call; Channel 0 é fora de call.

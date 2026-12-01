@@ -30,6 +30,7 @@ export type Presence = {
   text: string
   game: string
   music?: string
+  art?: string
 }
 export type Poll = { question: string; options: { text: string; votes: string[] }[] }
 // Jogo do chat. No jokenpô em andamento picks vem vazio e played diz quem já escolheu.
