@@ -20,6 +20,11 @@ let win
 // Uma janela só: abrir de novo foca a existente, e a atualização não esbarra num .exe preso.
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
+// Quem transmite está com o jogo na frente: sem isso o Chromium joga o renderer
+// para prioridade Idle e segura os timers, e a transmissão engasga.
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+
 // Sem isso a notificação sai com o nome do Electron em vez de Concord.
 app.setAppUserModelId('com.luizpaluski.concord')
 
