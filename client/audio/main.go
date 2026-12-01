@@ -7,6 +7,7 @@
 //	concord-audio exclude <pid>   tudo menos o processo e os filhos dele
 //	concord-audio window <hwnd>   o processo dono da janela
 //	concord-audio keys            teclas e botões do mouse, para o apertar para falar
+//	concord-audio input           aperta teclas e mexe o mouse (controle remoto)
 package main
 
 import (
@@ -136,6 +137,14 @@ var handlerVtbl = [4]uintptr{
 var handler *completionHandler
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "input" {
+		// Aqui a entrada padrão traz os comandos; quando ela fecha, o laço acaba.
+		if err := runInput(os.Stdin); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	// O Electron fecha a entrada padrão ao encerrar; sem isso o processo ficaria
 	// vivo para sempre enquanto nenhum som toca (ou nenhuma tecla é apertada).
 	go func() {

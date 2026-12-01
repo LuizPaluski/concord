@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Track } from 'livekit-client'
-  import { hue, type Channel, type Presence } from './lib/api.svelte'
+  import { auth, hue, type Channel, type Presence } from './lib/api.svelte'
+  import { control, remote } from './lib/control.svelte'
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
   import VoiceStatus from './lib/VoiceStatus.svelte'
@@ -33,6 +34,7 @@
   }
 
   const joined = $derived(voice.channel === channel.id)
+  const me = auth.session!.user.name
   const watching = $derived(joined && voice.screens.length > 0)
   const hidden = $derived(watching && settings.hideTiles)
   // Foco só faz sentido com duas telas ou mais; se a pessoa parar de transmitir, volta para todas.
@@ -43,6 +45,23 @@
     return { destroy: () => track.detach(el) }
   }
 </script>
+
+{#snippet tools(id: string)}
+  {#if id !== me}
+    <div class="remote">
+      <button class:on={control.pointing === id} title="Mostra o seu cursor na tela de {id}, sem controlar nada" onclick={() => (control.pointing = control.pointing === id ? '' : id)}>
+        {control.pointing === id ? 'Parar de apontar' : 'Apontar'}
+      </button>
+      {#if control.controlling === id}
+        <button class="on" onclick={() => control.release()}>Soltar controle</button>
+      {:else}
+        <button disabled={!!control.asking} title="Pede para usar o mouse e o teclado de {id}" onclick={() => control.ask(id)}>
+          {control.asking === id ? 'Esperando resposta…' : 'Pedir controle'}
+        </button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 <main class="stage">
   <header class="topbar">
@@ -58,8 +77,9 @@
           <figure>
             <button class="all" onclick={() => (voice.focus = '')}>Ver todas as telas</button>
             {#key main.track.sid}
-              <video use:attach={main.track} autoplay playsinline muted ondblclick={(e) => e.currentTarget.requestFullscreen()}></video>
+              <video use:attach={main.track} use:remote={main.id} class:controlled={control.controlling === main.id} autoplay playsinline muted ondblclick={(e) => e.currentTarget.requestFullscreen()}></video>
             {/key}
+            {@render tools(main.id)}
             <figcaption><Icon name="screen" size={14} /> {main.name}</figcaption>
           </figure>
         </div>
@@ -77,6 +97,8 @@
             <figure class:pickable={voice.screens.length > 1}>
               <video
                 use:attach={s.track}
+                use:remote={s.id}
+                class:controlled={control.controlling === s.id}
                 autoplay
                 playsinline
                 muted
@@ -84,6 +106,7 @@
                 onclick={() => voice.screens.length > 1 && (voice.focus = s.id)}
                 ondblclick={(e) => e.currentTarget.requestFullscreen()}
               ></video>
+              {@render tools(s.id)}
               <figcaption><Icon name="screen" size={14} /> {s.name}</figcaption>
             </figure>
           {/each}
@@ -204,6 +227,47 @@
     width: 100%;
     max-height: 68vh;
     object-fit: contain;
+  }
+
+  .remote {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  figure:hover .remote,
+  .remote:focus-within,
+  .remote:has(.on) {
+    opacity: 1;
+  }
+
+  .remote button {
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--strong);
+    background: #000b;
+  }
+
+  .remote button:hover:not(:disabled),
+  .remote button.on {
+    color: #fff;
+    background: var(--accent);
+  }
+
+  .remote button:disabled {
+    opacity: 0.6;
+  }
+
+  video.controlled {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+    cursor: crosshair;
   }
 
   figcaption {

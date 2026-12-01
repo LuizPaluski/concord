@@ -27,6 +27,9 @@ const (
 	wmXButtonUp   = 0x20C
 	vkMButton     = 0x04
 	vkXButton1    = 0x05
+	// Tecla ou clique que veio do controle remoto, não do teclado de quem está no PC.
+	llkhfInjected = 0x10
+	llmhfInjected = 0x01
 )
 
 var (
@@ -67,10 +70,11 @@ func watchKeys() error {
 	keyboard := windows.NewCallback(func(code int, wParam, lParam uintptr) uintptr {
 		if code >= 0 {
 			k := *(**kbdHook)(unsafe.Pointer(&lParam))
-			switch wParam {
-			case wmKeyDown, wmSysKeyDown:
+			switch {
+			case k.flags&llkhfInjected != 0:
+			case wParam == wmKeyDown, wParam == wmSysKeyDown:
 				emit(k.vkCode, true)
-			case wmKeyUp, wmSysKeyUp:
+			case wParam == wmKeyUp, wParam == wmSysKeyUp:
 				emit(k.vkCode, false)
 			}
 		}
@@ -80,10 +84,11 @@ func watchKeys() error {
 	mouse := windows.NewCallback(func(code int, wParam, lParam uintptr) uintptr {
 		if code >= 0 {
 			m := *(**mouseHook)(unsafe.Pointer(&lParam))
-			switch wParam {
-			case wmMButtonDown, wmMButtonUp:
+			switch {
+			case m.flags&llmhfInjected != 0:
+			case wParam == wmMButtonDown, wParam == wmMButtonUp:
 				emit(vkMButton, wParam == wmMButtonDown)
-			case wmXButtonDown, wmXButtonUp:
+			case wParam == wmXButtonDown, wParam == wmXButtonUp:
 				// O botão lateral vem na palavra alta: 1 é o de trás, 2 o da frente.
 				emit(vkXButton1+m.mouseData>>16-1, wParam == wmXButtonDown)
 			}

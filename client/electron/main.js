@@ -5,6 +5,7 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const control = require('./control')
 
 const UI = path.join(__dirname, '..', 'frontend', 'dist')
 const ALLOWED = ['media', 'notifications', 'clipboard-sanitized-write', 'display-capture']
@@ -100,16 +101,19 @@ app.whenReady().then(() => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })
     const video = sources.find((s) => s.id === id)
     if (!video) return done({})
+    control.shared(video)
     // Com loopback por processo, o som vem do concord-audio. Sem ele (Windows antigo),
     // sobra o loopback do Electron, que falha com saída USB (electron/electron#41697).
     done(req.audioRequested && !PROCESS_LOOPBACK ? { video, audio: 'loopback' } : { video })
   })
 
   createWindow()
+  control.setup(send, AUDIO_HELPER)
 })
 
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', stopScreenAudio)
+app.on('before-quit', control.stop)
 
 ipcMain.on('window:minimize', () => win.minimize())
 ipcMain.on('window:toggle-maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()))
@@ -272,11 +276,16 @@ app.on('before-quit', () => watchKeys(false))
 
 // Atalho global de mutar: funciona com o jogo em primeiro plano. O Windows entrega a
 // combinação só para o Concord, então ela deixa de chegar nos outros programas.
+// Só o atalho de mutar sai daqui: a tecla de pânico do controle remoto é outra.
+let muteAccelerator = ''
 ipcMain.handle('hotkey:set', (_, accelerator) => {
-  globalShortcut.unregisterAll()
+  if (muteAccelerator) globalShortcut.unregister(muteAccelerator)
+  muteAccelerator = ''
   if (!accelerator) return true
   try {
-    return globalShortcut.register(accelerator, () => send('hotkey:mute'))
+    if (!globalShortcut.register(accelerator, () => send('hotkey:mute'))) return false
+    muteAccelerator = accelerator
+    return true
   } catch {
     return false
   }

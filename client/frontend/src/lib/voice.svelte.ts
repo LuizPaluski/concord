@@ -49,6 +49,10 @@ class Voice {
   focus = $state('')
   #room: Room | null = null
   #audio = document.createElement('div')
+  // Ganchos do controle remoto (control.svelte.ts), sem o voice precisar conhecê-lo.
+  onData: (from: string, msg: any) => void = () => {}
+  onLeft: (name: string) => void = () => {}
+  onUnshare: () => void = () => {}
 
   constructor() {
     this.#audio.hidden = true
@@ -99,13 +103,26 @@ class Voice {
       .on(RoomEvent.ParticipantConnected, () => {
         if (this.#room === room) callSound('join')
       })
-      .on(RoomEvent.ParticipantDisconnected, () => {
-        if (this.#room === room) callSound('leave')
+      .on(RoomEvent.ParticipantDisconnected, (p) => {
+        if (this.#room !== room) return
+        callSound('leave')
+        this.onLeft(p.identity)
+      })
+      .on(RoomEvent.DataReceived, (payload, p, _kind, topic) => {
+        if (this.#room !== room || topic !== 'ctl' || !p) return
+        try {
+          this.onData(p.identity, JSON.parse(new TextDecoder().decode(payload)))
+        } catch {
+          // Pacote que não é JSON não vem do Concord; ignorar é o certo.
+        }
       })
       .on(RoomEvent.LocalTrackPublished, () => this.#refresh())
       .on(RoomEvent.LocalTrackUnpublished, (pub) => {
         // Janela compartilhada fechou: o vídeo sai sozinho, o som nativo não.
-        if (pub.source === Track.Source.ScreenShare) this.#stopScreenAudio().catch(() => {})
+        if (pub.source === Track.Source.ScreenShare) {
+          this.#stopScreenAudio().catch(() => {})
+          this.onUnshare()
+        }
         this.#refresh()
       })
       .on(RoomEvent.ActiveSpeakersChanged, (ps) => {
@@ -380,8 +397,16 @@ class Voice {
     if (this.screens.length !== before) screenSound(this.screens.length > before)
   }
 
+  // Mensagem direta para uma pessoa da call; movimento de mouse vai sem garantia de entrega.
+  sendData(to: string, msg: object, reliable = true) {
+    this.#room?.localParticipant
+      .publishData(new TextEncoder().encode(JSON.stringify(msg)), { reliable, destinationIdentities: [to], topic: 'ctl' })
+      .catch(() => {})
+  }
+
   #reset() {
     this.#stopScreenAudio().catch(() => {})
+    this.onUnshare()
     this.#room = null
     this.channel = 0
     this.sharing = false

@@ -20,6 +20,8 @@
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
   import GamesMenu from './GamesMenu.svelte'
+  import ControlPrompt from './ControlPrompt.svelte'
+  import { control } from './lib/control.svelte'
   import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
@@ -72,6 +74,12 @@
   let statusOpen = $state(false)
   let pollOpen = $state(false)
   let gamesOpen = $state(false)
+
+  $effect(() => {
+    if (!control.notice) return
+    notify(control.notice)
+    control.notice = ''
+  })
   let watch = $state<Watch | null>(null)
   let game = $state('')
   let idle = $state(false)
@@ -839,6 +847,7 @@
   {#if modal === 'server' && guild}<ServerSettings {guild} {channels} onclose={() => (modal = null)} onerror={notify} />{/if}
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
+  <ControlPrompt />
   {#if pollOpen}<PollModal channel={currentId} onclose={() => (pollOpen = false)} onerror={notify} />{/if}
 </div>
 

@@ -22,6 +22,13 @@ type Desktop = {
   spotifyToken(form: Record<string, string>): Promise<{ ok: boolean; body: any }>
   checkUpdate(): Promise<{ version: string } | null>
   installUpdate(): Promise<void>
+  controlAvailable(): Promise<boolean>
+  controlUnshare(): Promise<void>
+  controlStart(name: string): Promise<void>
+  controlStop(): Promise<void>
+  controlPointer(name: string, x: number, y: number): void
+  controlInput(cmd: object): void
+  onControlPanic(fn: () => void): void
 }
 
 // Vem do preload do Electron. No navegador (testes, vite dev) não existe.

@@ -35,4 +35,11 @@ contextBridge.exposeInMainWorld('desktop', {
   spotifyToken: (form) => ipcRenderer.invoke('spotify:token', form),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  controlAvailable: () => ipcRenderer.invoke('control:available'),
+  controlUnshare: () => ipcRenderer.invoke('control:unshare'),
+  controlStart: (name) => ipcRenderer.invoke('control:start', name),
+  controlStop: () => ipcRenderer.invoke('control:stop'),
+  controlPointer: (name, x, y) => ipcRenderer.send('control:pointer', name, x, y),
+  controlInput: (cmd) => ipcRenderer.send('control:input', cmd),
+  onControlPanic: (fn) => ipcRenderer.on('control:panic', () => fn()),
 })
