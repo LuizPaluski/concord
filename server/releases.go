@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"strings"
 	"time"
 )
 
@@ -36,10 +37,15 @@ func (s *server) watchReleases(every time.Duration) {
 			}
 			continue
 		}
-		if known != "" && tag != known {
+		// Cada borda do GitHub pode responder um "latest" diferente por uns minutos;
+		// só versão mais nova que a conhecida conta, senão o aviso fica indo e voltando.
+		v := strings.TrimPrefix(tag, "v")
+		if known != "" && older(known, v) {
 			log.Printf("nova release %s, avisando os apps abertos", tag)
 			s.hub.broadcast(map[string]any{"type": "release", "tag": tag})
 		}
-		known = tag
+		if known == "" || older(known, v) {
+			known = v
+		}
 	}
 }
