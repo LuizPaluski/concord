@@ -345,6 +345,23 @@ func TestAlertaSoDoDono(t *testing.T) {
 			t.Fatalf("alerta de quem não é dono passou: %v", ev)
 		}
 	}
+
+	// No mês grátis o beto também alerta, e o servidor avisa o app até quando vale.
+	var cfg map[string]any
+	h.call("GET", "/api/config", "", nil, 200, &cfg)
+	if _, ok := cfg["freeAlertsUntil"]; ok {
+		t.Fatalf("promoção sem prazo apareceu: %v", cfg)
+	}
+	h.s.freeAlerts = time.Now().Add(time.Hour)
+	h.call("GET", "/api/config", "", nil, 200, &cfg)
+	if _, ok := cfg["freeAlertsUntil"]; !ok {
+		t.Fatalf("promoção não apareceu: %v", cfg)
+	}
+	a = dial(ana.Token)
+	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
+	if ev := next(a); ev["from"] != "beto" {
+		t.Fatalf("alerta errado: %v", ev)
+	}
 }
 
 func TestAlertaPago(t *testing.T) {

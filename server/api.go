@@ -30,6 +30,8 @@ type server struct {
 	minClient string
 	yt        func(id string) (video, error) // título do vídeo; trocado nos testes
 	pix       *pix
+	// Até aqui o alerta é de graça para todo mundo do grupo.
+	freeAlerts time.Time
 }
 
 type user struct {
@@ -430,13 +432,16 @@ func (s *server) stopSounds(c *client) {
 }
 
 // alert toca um alarme para uma pessoa, na call ou fora dela. Só o dono de um grupo
-// em que a pessoa está pode mandar, para não virar brinquedo entre amigos.
+// em que a pessoa está pode mandar, para não virar brinquedo entre amigos. Enquanto
+// durar a promoção, qualquer membro alerta quem divide um grupo com ele.
 func (s *server) alert(c *client, to string) {
 	var id int64
 	err := s.db.QueryRow(`SELECT u.id FROM users u
 		JOIN members m ON m.user_id = u.id
 		JOIN servers g ON g.id = m.server_id
-		WHERE u.name = ? AND g.owner_id = ? AND u.id != ? LIMIT 1`, to, c.user.ID, c.user.ID).Scan(&id)
+		JOIN members eu ON eu.server_id = g.id AND eu.user_id = ?
+		WHERE u.name = ? AND u.id != ? AND (g.owner_id = ? OR ?) LIMIT 1`,
+		c.user.ID, to, c.user.ID, c.user.ID, time.Now().Before(s.freeAlerts)).Scan(&id)
 	if err != nil {
 		return
 	}
@@ -462,7 +467,11 @@ func coverArt(link string) bool {
 
 // config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.
 func (s *server) config(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"spotifyClientId": s.spotify, "pix": s.pix.token != ""})
+	cfg := map[string]any{"spotifyClientId": s.spotify, "pix": s.pix.token != ""}
+	if time.Now().Before(s.freeAlerts) {
+		cfg["freeAlertsUntil"] = s.freeAlerts
+	}
+	writeJSON(w, cfg)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

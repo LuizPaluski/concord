@@ -23,11 +23,13 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		// 0.25.0: alerta do dono do grupo. Subir só depois da release estar publicada.
-		minClient: "0.25.0",
+		// 0.27.0: mês de alerta grátis; o 0.26 ainda cobraria o Pix. Subir só depois da release estar publicada.
+		minClient: "0.27.0",
 		yt:        oembed,
-		pix:       &pix{token: os.Getenv("MERCADO_PAGO_TOKEN"), api: "https://api.mercadopago.com", used: map[int64]bool{}},
-		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
+		// Um mês de alerta grátis, de 2 de dezembro de 2026 a 2 de janeiro de 2027.
+		freeAlerts: time.Date(2027, 1, 2, 0, 0, 0, 0, time.FixedZone("BRT", -3*3600)),
+		pix:        &pix{token: os.Getenv("MERCADO_PAGO_TOKEN"), api: "https://api.mercadopago.com", used: map[int64]bool{}},
+		lk:         livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {
 		log.Fatal("defina LIVEKIT_URL, LIVEKIT_KEY e LIVEKIT_SECRET")

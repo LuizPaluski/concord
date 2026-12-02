@@ -20,6 +20,7 @@
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
   import PixAlert from './PixAlert.svelte'
+  import FreeAlert from './FreeAlert.svelte'
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
   import { control } from './lib/control.svelte'
@@ -496,9 +497,11 @@
   // Alerta pago: só aparece se o servidor tiver o Mercado Pago configurado.
   let pixOn = $state(false)
   let pixTo = $state('')
+  let freeUntil = $state('')
+  const freeAlerts = $derived(owner || !!freeUntil)
   fetch(auth.session!.server + '/api/config')
     .then((r) => r.json())
-    .then((c: { pix?: boolean }) => (pixOn = !!c.pix), () => {})
+    .then((c: { pix?: boolean; freeAlertsUntil?: string }) => ((pixOn = !!c.pix), (freeUntil = c.freeAlertsUntil ?? '')), () => {})
 
   let lastAlert = 0
   function sendAlert(name: string) {
@@ -875,8 +878,8 @@
         online={card.name === me.name ? myStatus : statusOf(card.name)}
         status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
        onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined}
-        paidAlert={!owner}
-        onalert={card.name !== me.name && roster.includes(card.name) && (owner || pixOn) ? () => (owner ? sendAlert(card!.name) : ((pixTo = card!.name), (card = null))) : undefined} />
+        paidAlert={!freeAlerts}
+        onalert={card.name !== me.name && roster.includes(card.name) && (freeAlerts || pixOn) ? () => (freeAlerts ? sendAlert(card!.name) : ((pixTo = card!.name), (card = null))) : undefined} />
     </div>
   {/if}
 
@@ -892,6 +895,7 @@
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
   <ControlPrompt />
+  {#if freeUntil}<FreeAlert until={freeUntil} />{/if}
   {#if pixTo}
     <PixAlert
       to={pixTo}
