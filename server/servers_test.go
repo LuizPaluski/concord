@@ -973,3 +973,66 @@ func TestMinijogos(t *testing.T) {
 		t.Fatalf("resultado errado: %+v", g)
 	}
 }
+
+func TestAlertaDePresente(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+
+	// Só quem hospeda dá presente, e não para si mesmo nem para quem não existe.
+	h.call("POST", "/api/alerts/gift", beto.Token, map[string]string{"to": "ana"}, 403, nil)
+	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "ana"}, 404, nil)
+	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "zé"}, 404, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(token string) *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	next := func(conn *websocket.Conn, kind string) map[string]any {
+		for {
+			var ev map[string]any
+			if err := wsjson.Read(ctx, conn, &ev); err != nil {
+				t.Fatal(err)
+			}
+			if ev["type"] == kind {
+				return ev
+			}
+		}
+	}
+	a, b := dial(ana.Token), dial(beto.Token)
+
+	var gift, again, mine struct{ Until int64 }
+	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "beto"}, 200, &gift)
+	if left := gift.Until - time.Now().Unix(); left < 29*86400 || left > 31*86400 {
+		t.Fatalf("presente de %d s", left)
+	}
+	if ev := next(b, "alertgift"); ev["from"] != "ana" {
+		t.Fatalf("aviso errado: %v", ev)
+	}
+	h.call("GET", "/api/alerts/free", beto.Token, nil, 200, &mine)
+	if mine.Until != gift.Until {
+		t.Fatalf("beto vê %d, ganhou %d", mine.Until, gift.Until)
+	}
+
+	// Com o presente o beto alerta sem ser dono e sem promoção.
+	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
+	if ev := next(a, "alert"); ev["from"] != "beto" {
+		t.Fatalf("alerta errado: %v", ev)
+	}
+
+	// Segundo presente soma mais um mês.
+	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "beto"}, 200, &again)
+	if again.Until-gift.Until != 30*86400 {
+		t.Fatalf("não somou: %d depois de %d", again.Until, gift.Until)
+	}
+}

@@ -276,6 +276,7 @@
       desktop?.attention()
       notify(`${ev.from} mandou um alerta para você.`)
     }
+    else if (ev.type === 'alertgift') gift = { from: ev.from, until: ev.until }
     else if (ev.type === 'sound') voice.playSound(ev.file)
     else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
@@ -498,7 +499,17 @@
   let pixOn = $state(false)
   let pixTo = $state('')
   let freeUntil = $state('')
-  const freeAlerts = $derived(owner || !!freeUntil)
+  // Mês de alerta que quem hospeda deu de presente; em segundos, como vem do servidor.
+  let gift = $state<{ from: string; until: number } | null>(null)
+  api<{ until: number }>('/api/alerts/free').then((g) => g.until && (gift ??= { from: '', until: g.until }), () => {})
+  const freeAlerts = $derived(owner || !!freeUntil || (gift?.until ?? 0) * 1000 > Date.now())
+  // Quem hospeda o Concord é o dono do primeiro grupo, e só ele dá alerta de presente.
+  const host = $derived(guilds.find((g) => g.id === 1)?.owner === me.id)
+
+  async function giveAlerts(name: string) {
+    const { until } = await api<{ until: number }>('/api/alerts/gift', { method: 'POST', body: { to: name } })
+    notify(`${name} ganhou alerta grátis até ${new Date(until * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}.`)
+  }
   fetch(auth.session!.server + '/api/config')
     .then((r) => r.json())
     .then((c: { pix?: boolean; freeAlertsUntil?: string }) => ((pixOn = !!c.pix), (freeUntil = c.freeAlertsUntil ?? '')), () => {})
@@ -879,6 +890,7 @@
         status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
        onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined}
         paidAlert={!freeAlerts}
+        ongift={host && card.name !== me.name ? () => giveAlerts(card!.name).catch(notify) : undefined}
         onalert={card.name !== me.name && roster.includes(card.name) && (freeAlerts || pixOn) ? () => (freeAlerts ? sendAlert(card!.name) : ((pixTo = card!.name), (card = null))) : undefined} />
     </div>
   {/if}
@@ -896,6 +908,7 @@
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
   <ControlPrompt />
   {#if freeUntil}<FreeAlert until={freeUntil} />{/if}
+  {#if gift?.from}<FreeAlert until={new Date(gift.until * 1000).toISOString()} from={gift.from} />{/if}
   {#if pixTo}
     <PixAlert
       to={pixTo}

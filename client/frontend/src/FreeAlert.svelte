@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './lib/Icon.svelte'
 
-  let { until }: { until: string } = $props()
+  let { until, from = '' }: { until: string; from?: string } = $props()
 
   // Aparece uma vez por promoção: a chave leva a data em que ela acaba.
   const key = $derived(`concord.alerta-gratis-${until}`)
@@ -24,8 +24,13 @@
   <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
     <div class="modal" role="dialog" aria-labelledby="free-title">
       <div class="bell"><Icon name="bell" size={34} /></div>
-      <h2 id="free-title">Alerta liberado de graça</h2>
-      <p class="lead">Até {last}, qualquer pessoa do grupo pode alertar qualquer outra, sem pagar nada.</p>
+      {#if from}
+        <h2 id="free-title">{from} te deu um mês de alerta</h2>
+        <p class="lead">Até {last}, você pode alertar qualquer pessoa do grupo, sem pagar nada.</p>
+      {:else}
+        <h2 id="free-title">Alerta liberado de graça</h2>
+        <p class="lead">Até {last}, qualquer pessoa do grupo pode alertar qualquer outra, sem pagar nada.</p>
+      {/if}
       <ol>
         <li>Clique no nome de alguém do grupo</li>
         <li>Aperte <b>Alertar</b> no perfil</li>

@@ -126,6 +126,9 @@ CREATE TABLE poll_votes (
 	`
 ALTER TABLE messages ADD COLUMN game TEXT;
 `,
+	`
+ALTER TABLE users ADD COLUMN alerts_until INTEGER NOT NULL DEFAULT 0;
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

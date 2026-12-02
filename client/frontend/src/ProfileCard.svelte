@@ -10,7 +10,8 @@
     onmessage,
     onalert,
     paidAlert = false,
-  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void; onalert?: () => void; paidAlert?: boolean } = $props()
+    ongift,
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void; onalert?: () => void; paidAlert?: boolean; ongift?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -43,6 +44,7 @@
     {/if}
     {#if onmessage}<button class="btn send" onclick={onmessage}>Enviar mensagem</button>{/if}
     {#if onalert}<button class="btn send alert" title="Toca um alarme no PC da pessoa, mesmo fora da call" onclick={onalert}>{paidAlert ? 'Alertar por R$ 5 no Pix' : 'Alertar'}</button>{/if}
+    {#if ongift}<button class="btn send ghost gift" title="A pessoa pode alertar sem Pix por 30 dias; se já tiver, soma" onclick={ongift}>Dar 1 mês de alerta</button>{/if}
   </div>
 </article>
 
@@ -155,6 +157,10 @@
   .alert {
     margin-top: 8px;
     background: var(--red);
+  }
+
+  .gift {
+    margin-top: 4px;
   }
 
   p {

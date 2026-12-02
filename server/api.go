@@ -81,6 +81,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/messages/{id}/play", s.auth(s.play))
 	mux.HandleFunc("POST /api/alerts", s.auth(s.createAlert))
 	mux.HandleFunc("GET /api/alerts/{id}", s.auth(s.checkAlert))
+	mux.HandleFunc("GET /api/alerts/free", s.auth(s.freeAlertsOf))
+	mux.HandleFunc("POST /api/alerts/gift", s.auth(s.giftAlerts))
 	mux.HandleFunc("POST /pix/webhook", s.pixWebhook)
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
@@ -433,15 +435,16 @@ func (s *server) stopSounds(c *client) {
 
 // alert toca um alarme para uma pessoa, na call ou fora dela. Só o dono de um grupo
 // em que a pessoa está pode mandar, para não virar brinquedo entre amigos. Enquanto
-// durar a promoção, qualquer membro alerta quem divide um grupo com ele.
+// durar a promoção, ou se ganhou um mês de presente, qualquer membro alerta quem
+// divide um grupo com ele.
 func (s *server) alert(c *client, to string) {
 	var id int64
 	err := s.db.QueryRow(`SELECT u.id FROM users u
 		JOIN members m ON m.user_id = u.id
 		JOIN servers g ON g.id = m.server_id
 		JOIN members eu ON eu.server_id = g.id AND eu.user_id = ?
-		WHERE u.name = ? AND u.id != ? AND (g.owner_id = ? OR ?) LIMIT 1`,
-		c.user.ID, to, c.user.ID, c.user.ID, time.Now().Before(s.freeAlerts)).Scan(&id)
+		WHERE u.name = ? AND u.id != ? AND (g.owner_id = ? OR ? OR (SELECT alerts_until FROM users WHERE id = ?) > unixepoch()) LIMIT 1`,
+		c.user.ID, to, c.user.ID, c.user.ID, time.Now().Before(s.freeAlerts), c.user.ID).Scan(&id)
 	if err != nil {
 		return
 	}

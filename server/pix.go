@@ -173,3 +173,45 @@ func (s *server) pixWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 }
+
+// giftAlerts dá um mês de alerta grátis para alguém. Só o dono do grupo original
+// pode, que é quem hospeda o Concord. Presente em cima de presente soma.
+func (s *server) giftAlerts(w http.ResponseWriter, r *http.Request, u user) {
+	var in struct {
+		To string `json:"to"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var host bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM servers WHERE id = 1 AND owner_id = ?)`, u.ID).Scan(&host); err != nil {
+		fail(w, err)
+		return
+	}
+	if !host {
+		http.Error(w, "só quem hospeda o Concord dá alerta de presente", http.StatusForbidden)
+		return
+	}
+	var to, until int64
+	err := s.db.QueryRow(`UPDATE users SET alerts_until = max(alerts_until, unixepoch()) + 30*86400
+		WHERE name = ? AND id != ? RETURNING id, alerts_until`, in.To, u.ID).Scan(&to, &until)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.hub.sendTo([]int64{to}, map[string]any{"type": "alertgift", "from": u.Name, "until": until})
+	writeJSON(w, map[string]int64{"until": until})
+}
+
+func (s *server) freeAlertsOf(w http.ResponseWriter, r *http.Request, u user) {
+	var until int64
+	if err := s.db.QueryRow(`SELECT alerts_until FROM users WHERE id = ?`, u.ID).Scan(&until); err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]int64{"until": until})
+}
