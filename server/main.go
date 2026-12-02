@@ -26,6 +26,7 @@ func main() {
 		// 0.25.0: alerta do dono do grupo. Subir só depois da release estar publicada.
 		minClient: "0.25.0",
 		yt:        oembed,
+		pix:       &pix{token: os.Getenv("MERCADO_PAGO_TOKEN"), api: "https://api.mercadopago.com", used: map[int64]bool{}},
 		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {

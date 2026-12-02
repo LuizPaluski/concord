@@ -9,7 +9,8 @@
     status,
     onmessage,
     onalert,
-  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void; onalert?: () => void } = $props()
+    paidAlert = false,
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void; onalert?: () => void; paidAlert?: boolean } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -41,7 +42,7 @@
       </div>
     {/if}
     {#if onmessage}<button class="btn send" onclick={onmessage}>Enviar mensagem</button>{/if}
-    {#if onalert}<button class="btn send alert" title="Toca um alarme no PC da pessoa, mesmo fora da call" onclick={onalert}>Alertar</button>{/if}
+    {#if onalert}<button class="btn send alert" title="Toca um alarme no PC da pessoa, mesmo fora da call" onclick={onalert}>{paidAlert ? 'Alertar por R$ 5 no Pix' : 'Alertar'}</button>{/if}
   </div>
 </article>
 

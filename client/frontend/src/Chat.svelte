@@ -19,6 +19,7 @@
   import Stage from './Stage.svelte'
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
+  import PixAlert from './PixAlert.svelte'
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
   import { control } from './lib/control.svelte'
@@ -492,6 +493,13 @@
     ws?.send(JSON.stringify({ type: 'shot' }))
   }
 
+  // Alerta pago: só aparece se o servidor tiver o Mercado Pago configurado.
+  let pixOn = $state(false)
+  let pixTo = $state('')
+  fetch(auth.session!.server + '/api/config')
+    .then((r) => r.json())
+    .then((c: { pix?: boolean }) => (pixOn = !!c.pix), () => {})
+
   let lastAlert = 0
   function sendAlert(name: string) {
     if (Date.now() - lastAlert < 5000) return notify('Espere uns segundos para alertar de novo.')
@@ -867,7 +875,8 @@
         online={card.name === me.name ? myStatus : statusOf(card.name)}
         status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
        onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined}
-        onalert={owner && card.name !== me.name && roster.includes(card.name) ? () => sendAlert(card!.name) : undefined} />
+        paidAlert={!owner}
+        onalert={card.name !== me.name && roster.includes(card.name) && (owner || pixOn) ? () => (owner ? sendAlert(card!.name) : ((pixTo = card!.name), (card = null))) : undefined} />
     </div>
   {/if}
 
@@ -883,6 +892,15 @@
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
   <ControlPrompt />
+  {#if pixTo}
+    <PixAlert
+      to={pixTo}
+      onerror={notify}
+      onclose={(paid) => {
+        if (paid) notify(`Pix recebido. Alerta enviado para ${pixTo}.`)
+        pixTo = ''
+      }} />
+  {/if}
   {#if pollOpen}<PollModal channel={currentId} onclose={() => (pollOpen = false)} onerror={notify} />{/if}
 </div>
 

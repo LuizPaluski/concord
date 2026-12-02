@@ -5,12 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,7 +32,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	s := &server{db: db, hub: newHub(), lk: livekit{URL: "ws://lk", Key: "k", Secret: "s"}, files: t.TempDir()}
+	s := &server{db: db, hub: newHub(), lk: livekit{URL: "ws://lk", Key: "k", Secret: "s"}, files: t.TempDir(), pix: &pix{used: map[int64]bool{}}}
 	ts := httptest.NewServer(s.routes())
 	t.Cleanup(ts.Close)
 	return &harness{t, s, ts}
@@ -345,6 +347,118 @@ func TestAlertaSoDoDono(t *testing.T) {
 	}
 }
 
+func TestAlertaPago(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+
+	// Sem Access Token o alerta pago nem existe.
+	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ana"}, 404, nil)
+
+	var mu sync.Mutex
+	status, reference := "pending", ""
+	mp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			http.Error(w, "sem token", 401)
+			return
+		}
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/v1/payments":
+			var in map[string]any
+			json.NewDecoder(r.Body).Decode(&in)
+			if r.Header.Get("X-Idempotency-Key") == "" || in["payment_method_id"] != "pix" || in["transaction_amount"] != 5.0 {
+				http.Error(w, "pedido errado", 400)
+				return
+			}
+			reference = in["external_reference"].(string)
+			fmt.Fprint(w, `{"id":77,"status":"pending","point_of_interaction":{"transaction_data":{"qr_code":"00020126pix","qr_code_base64":"iVBOR"}}}`)
+		case r.Method == "GET" && r.URL.Path == "/v1/payments/77":
+			json.NewEncoder(w).Encode(map[string]any{"id": 77, "status": status, "external_reference": reference, "transaction_amount": 5.0})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mp.Close()
+	h.s.pix.token, h.s.pix.api = "tok", mp.URL
+
+	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ninguem"}, 404, nil)
+	var pay struct {
+		ID          int64
+		Code, Image string
+	}
+	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ana"}, 200, &pay)
+	if pay.ID != 77 || pay.Code != "00020126pix" || pay.Image != "iVBOR" {
+		t.Fatalf("pix errado: %+v", pay)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	a, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+ana.Token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.CloseNow()
+	alerts := make(chan map[string]any, 4)
+	go func() {
+		for {
+			var ev map[string]any
+			if wsjson.Read(ctx, a, &ev) != nil {
+				return
+			}
+			if ev["type"] == "alert" {
+				alerts <- ev
+			}
+		}
+	}()
+	check := func(token string, want int) string {
+		var out struct{ Status string }
+		h.call("GET", "/api/alerts/77", token, nil, want, &out)
+		return out.Status
+	}
+
+	if got := check(beto.Token, 200); got != "pending" {
+		t.Fatalf("status %q", got)
+	}
+	// Só quem pagou consulta o próprio pagamento.
+	check(ana.Token, 404)
+	select {
+	case ev := <-alerts:
+		t.Fatalf("alertou antes do Pix cair: %v", ev)
+	case <-time.After(300 * time.Millisecond):
+	}
+	mu.Lock()
+	status = "approved"
+	mu.Unlock()
+	// Quem pagou pode ter fechado o app: o aviso do Mercado Pago basta para tocar.
+	res, err := http.Post(h.ts.URL+"/pix/webhook?data.id=77&type=payment", "application/json", nil)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("webhook: %v %v", err, res)
+	}
+	res.Body.Close()
+	select {
+	case ev := <-alerts:
+		if ev["from"] != "beto" {
+			t.Fatalf("alerta errado: %v", ev)
+		}
+	case <-ctx.Done():
+		t.Fatal("pagamento aprovado não tocou o alerta")
+	}
+	if got := check(beto.Token, 200); got != "approved" {
+		t.Fatalf("status %q", got)
+	}
+	select {
+	case ev := <-alerts:
+		t.Fatalf("o mesmo pagamento alertou duas vezes: %v", ev)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
 func TestVersaoMinima(t *testing.T) {
 	h := newHarness(t)
 	h.s.minClient = "0.19.0"
@@ -372,6 +486,7 @@ func TestVersaoMinima(t *testing.T) {
 		{"/ws", "", http.StatusUpgradeRequired},
 		{"/ws?v=0.19.0", "", http.StatusUnauthorized},
 		{"/api/config", "", http.StatusOK},
+		{"/pix/webhook", "", http.StatusMethodNotAllowed},
 		{"/media/x", "", http.StatusNotFound},
 	}
 	for _, c := range cases {

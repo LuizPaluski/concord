@@ -29,6 +29,7 @@ type server struct {
 	// minClient barra apps mais velhos que essa versão; vazio libera todos.
 	minClient string
 	yt        func(id string) (video, error) // título do vídeo; trocado nos testes
+	pix       *pix
 }
 
 type user struct {
@@ -76,6 +77,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/channels/{id}/polls", s.auth(s.createPoll))
 	mux.HandleFunc("POST /api/channels/{id}/games", s.auth(s.createGame))
 	mux.HandleFunc("POST /api/messages/{id}/play", s.auth(s.play))
+	mux.HandleFunc("POST /api/alerts", s.auth(s.createAlert))
+	mux.HandleFunc("GET /api/alerts/{id}", s.auth(s.checkAlert))
+	mux.HandleFunc("POST /pix/webhook", s.pixWebhook)
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
@@ -458,7 +462,7 @@ func coverArt(link string) bool {
 
 // config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.
 func (s *server) config(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"spotifyClientId": s.spotify})
+	writeJSON(w, map[string]any{"spotifyClientId": s.spotify, "pix": s.pix.token != ""})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
