@@ -118,6 +118,12 @@ app.on('before-quit', control.stop)
 ipcMain.on('window:minimize', () => win.minimize())
 ipcMain.on('window:toggle-maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()))
 ipcMain.on('window:close', () => win.close())
+// Alerta do dono do grupo: pisca na barra de tarefas até a pessoa abrir a janela.
+ipcMain.on('window:attention', () => {
+  if (win.isFocused()) return
+  win.flashFrame(true)
+  win.once('focus', () => win.flashFrame(false))
+})
 ipcMain.handle('window:is-maximized', () => win.isMaximized())
 
 ipcMain.handle('screen:sources', async () => {

@@ -294,6 +294,57 @@ func TestTiroSoDoDono(t *testing.T) {
 	}
 }
 
+func TestAlertaSoDoDono(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(token string) *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	a, b := dial(ana.Token), dial(beto.Token)
+	next := func(conn *websocket.Conn) map[string]any {
+		for {
+			var ev map[string]any
+			if err := wsjson.Read(ctx, conn, &ev); err != nil {
+				t.Fatal(err)
+			}
+			if ev["type"] == "alert" {
+				return ev
+			}
+		}
+	}
+
+	// A ana é dona do grupo e o beto não: o alerta dela chega, o dele some.
+	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
+	wsjson.Write(ctx, a, map[string]string{"type": "alert", "to": "beto"})
+	if ev := next(b); ev["from"] != "ana" {
+		t.Fatalf("alerta errado: %v", ev)
+	}
+	readCtx, stop := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer stop()
+	for {
+		var ev map[string]any
+		if err := wsjson.Read(readCtx, a, &ev); err != nil {
+			break
+		}
+		if ev["type"] == "alert" {
+			t.Fatalf("alerta de quem não é dono passou: %v", ev)
+		}
+	}
+}
+
 func TestVersaoMinima(t *testing.T) {
 	h := newHarness(t)
 	h.s.minClient = "0.19.0"

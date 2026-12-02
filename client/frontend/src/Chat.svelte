@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { api, auth, loadPeople, mediaUrl, people, uploadFile, type Channel, type DM, type Guild, type Message, type Presence } from './lib/api.svelte'
-  import { askPermission, gunshot, ping, showNotification } from './lib/notify'
+  import { alarm, askPermission, gunshot, ping, showNotification } from './lib/notify'
   import { settings } from './lib/settings.svelte'
   import { spotify } from './lib/spotify.svelte'
   import { lastCall, voice } from './lib/voice.svelte'
@@ -269,6 +269,11 @@
     else if (ev.type === 'server') serverChanged(ev.id).catch(notify)
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
+    else if (ev.type === 'alert') {
+      alarm(ev.from)
+      desktop?.attention()
+      notify(`${ev.from} mandou um alerta para você.`)
+    }
     else if (ev.type === 'sound') voice.playSound(ev.file)
     else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
@@ -485,6 +490,14 @@
     if (Date.now() - lastShot < 1500) return
     lastShot = Date.now()
     ws?.send(JSON.stringify({ type: 'shot' }))
+  }
+
+  let lastAlert = 0
+  function sendAlert(name: string) {
+    if (Date.now() - lastAlert < 5000) return notify('Espere uns segundos para alertar de novo.')
+    lastAlert = Date.now()
+    ws?.send(JSON.stringify({ type: 'alert', to: name }))
+    notify(`Alerta enviado para ${name}.`)
   }
 
   function showPreview(e: MouseEvent, name: string) {
@@ -853,7 +866,8 @@
         profile={people[card.name]}
         online={card.name === me.name ? myStatus : statusOf(card.name)}
         status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
-       onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
+       onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined}
+        onalert={owner && card.name !== me.name && roster.includes(card.name) ? () => sendAlert(card!.name) : undefined} />
     </div>
   {/if}
 

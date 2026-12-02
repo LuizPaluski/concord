@@ -23,8 +23,8 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		// 0.21.0: minijogos no chat. Subir só depois da release estar publicada.
-		minClient: "0.21.0",
+		// 0.25.0: alerta do dono do grupo. Subir só depois da release estar publicada.
+		minClient: "0.25.0",
 		yt:        oembed,
 		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}

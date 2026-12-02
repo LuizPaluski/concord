@@ -8,7 +8,8 @@
     online = false,
     status,
     onmessage,
-  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void } = $props()
+    onalert,
+  }: { profile: Profile; online?: boolean | string; status?: { text: string; game: string; music?: string; art?: string }; onmessage?: () => void; onalert?: () => void } = $props()
 
   const bannerColor = $derived(profile.color || `hsl(${hue(profile.name)} 45% 45%)`)
 </script>
@@ -40,6 +41,7 @@
       </div>
     {/if}
     {#if onmessage}<button class="btn send" onclick={onmessage}>Enviar mensagem</button>{/if}
+    {#if onalert}<button class="btn send alert" title="Toca um alarme no PC da pessoa, mesmo fora da call" onclick={onalert}>Alertar</button>{/if}
   </div>
 </article>
 
@@ -147,6 +149,11 @@
     margin-top: 12px;
     padding: 8px;
     font-size: 14px;
+  }
+
+  .alert {
+    margin-top: 8px;
+    background: var(--red);
   }
 
   p {

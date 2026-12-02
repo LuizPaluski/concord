@@ -367,6 +367,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			State  json.RawMessage `json:"state"`
 			Sound  int64           `json:"sound"`
 			Status status          `json:"presence"`
+			To     string          `json:"to"`
 			voiceState
 			watchAction
 		}
@@ -388,6 +389,8 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.playSound(c, ev.Sound)
 		case "soundstop":
 			s.stopSounds(c)
+		case "alert":
+			s.alert(c, ev.To)
 		case "status":
 			if st, ok := validStatus(ev.Status); ok {
 				s.hub.setStatus(c, st)
@@ -420,6 +423,20 @@ func (s *server) stopSounds(c *client) {
 		return
 	}
 	s.hub.sendVoice(channel, map[string]any{"type": "soundstop", "from": c.user.Name})
+}
+
+// alert toca um alarme para uma pessoa, na call ou fora dela. Só o dono de um grupo
+// em que a pessoa está pode mandar, para não virar brinquedo entre amigos.
+func (s *server) alert(c *client, to string) {
+	var id int64
+	err := s.db.QueryRow(`SELECT u.id FROM users u
+		JOIN members m ON m.user_id = u.id
+		JOIN servers g ON g.id = m.server_id
+		WHERE u.name = ? AND g.owner_id = ? AND u.id != ? LIMIT 1`, to, c.user.ID, c.user.ID).Scan(&id)
+	if err != nil {
+		return
+	}
+	s.hub.sendTo([]int64{id}, map[string]any{"type": "alert", "from": c.user.Name})
 }
 
 func validStatus(st status) (status, bool) {
