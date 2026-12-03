@@ -29,9 +29,6 @@ type server struct {
 	// minClient barra apps mais velhos que essa versão; vazio libera todos.
 	minClient string
 	yt        func(id string) (video, error) // título do vídeo; trocado nos testes
-	pix       *pix
-	// Até aqui o alerta é de graça para todo mundo do grupo.
-	freeAlerts time.Time
 }
 
 type user struct {
@@ -79,11 +76,6 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/channels/{id}/polls", s.auth(s.createPoll))
 	mux.HandleFunc("POST /api/channels/{id}/games", s.auth(s.createGame))
 	mux.HandleFunc("POST /api/messages/{id}/play", s.auth(s.play))
-	mux.HandleFunc("POST /api/alerts", s.auth(s.createAlert))
-	mux.HandleFunc("GET /api/alerts/{id}", s.auth(s.checkAlert))
-	mux.HandleFunc("GET /api/alerts/free", s.auth(s.freeAlertsOf))
-	mux.HandleFunc("POST /api/alerts/gift", s.auth(s.giftAlerts))
-	mux.HandleFunc("POST /pix/webhook", s.pixWebhook)
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
@@ -375,7 +367,6 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			State  json.RawMessage `json:"state"`
 			Sound  int64           `json:"sound"`
 			Status status          `json:"presence"`
-			To     string          `json:"to"`
 			voiceState
 			watchAction
 		}
@@ -397,8 +388,6 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.playSound(c, ev.Sound)
 		case "soundstop":
 			s.stopSounds(c)
-		case "alert":
-			s.alert(c, ev.To)
 		case "status":
 			if st, ok := validStatus(ev.Status); ok {
 				s.hub.setStatus(c, st)
@@ -433,24 +422,6 @@ func (s *server) stopSounds(c *client) {
 	s.hub.sendVoice(channel, map[string]any{"type": "soundstop", "from": c.user.Name})
 }
 
-// alert toca um alarme para uma pessoa, na call ou fora dela. Só o dono de um grupo
-// em que a pessoa está pode mandar, para não virar brinquedo entre amigos. Enquanto
-// durar a promoção, ou se ganhou um mês de presente, qualquer membro alerta quem
-// divide um grupo com ele.
-func (s *server) alert(c *client, to string) {
-	var id int64
-	err := s.db.QueryRow(`SELECT u.id FROM users u
-		JOIN members m ON m.user_id = u.id
-		JOIN servers g ON g.id = m.server_id
-		JOIN members eu ON eu.server_id = g.id AND eu.user_id = ?
-		WHERE u.name = ? AND u.id != ? AND (g.owner_id = ? OR ? OR (SELECT alerts_until FROM users WHERE id = ?) > unixepoch()) LIMIT 1`,
-		c.user.ID, to, c.user.ID, c.user.ID, time.Now().Before(s.freeAlerts), c.user.ID).Scan(&id)
-	if err != nil {
-		return
-	}
-	s.hub.sendTo([]int64{id}, map[string]any{"type": "alert", "from": c.user.Name})
-}
-
 func validStatus(st status) (status, bool) {
 	st.Text, st.Game, st.Music = strings.TrimSpace(st.Text), strings.TrimSpace(st.Game), strings.TrimSpace(st.Music)
 	ok := slices.Contains([]string{"online", "idle", "dnd", "invisible"}, st.State) &&
@@ -470,11 +441,7 @@ func coverArt(link string) bool {
 
 // config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.
 func (s *server) config(w http.ResponseWriter, r *http.Request) {
-	cfg := map[string]any{"spotifyClientId": s.spotify, "pix": s.pix.token != ""}
-	if time.Now().Before(s.freeAlerts) {
-		cfg["freeAlertsUntil"] = s.freeAlerts
-	}
-	writeJSON(w, cfg)
+	writeJSON(w, map[string]string{"spotifyClientId": s.spotify})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

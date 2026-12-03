@@ -9,7 +9,6 @@ contextBridge.exposeInMainWorld('desktop', {
   minimize: () => ipcRenderer.send('window:minimize'),
   toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
   close: () => ipcRenderer.send('window:close'),
-  attention: () => ipcRenderer.send('window:attention'),
   isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
   onMaximized: (fn) => ipcRenderer.on('window:maximized', (_, maximized) => fn(maximized)),
   screenSources: () => ipcRenderer.invoke('screen:sources'),

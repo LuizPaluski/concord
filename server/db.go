@@ -126,6 +126,7 @@ CREATE TABLE poll_votes (
 	`
 ALTER TABLE messages ADD COLUMN game TEXT;
 `,
+	// Era do alerta de presente, que saiu; fica porque a produção já passou por ela.
 	`
 ALTER TABLE users ADD COLUMN alerts_until INTEGER NOT NULL DEFAULT 0;
 `,

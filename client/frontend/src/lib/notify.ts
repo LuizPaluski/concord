@@ -50,24 +50,6 @@ export function gunshot() {
   play('tiro', settings.soundVolume / 100)
 }
 
-// Alerta do dono do grupo: sirene sintetizada que toca mesmo em "não perturbe",
-// com som desligado ou fora da call. É para isso que ela existe.
-export function alarm(from: string) {
-  ctx ??= new AudioContext()
-  const audio = ctx
-  audio.resume()
-  const osc = audio.createOscillator()
-  const gain = audio.createGain()
-  const t = audio.currentTime
-  osc.type = 'square'
-  for (let i = 0; i < 6; i++) osc.frequency.setValueAtTime(i % 2 ? 660 : 990, t + i * 0.35)
-  gain.gain.setValueAtTime(0.15, t)
-  osc.connect(gain).connect(audio.destination)
-  osc.start(t)
-  osc.stop(t + 2.1)
-  if ('Notification' in window && Notification.permission === 'granted') new Notification('Alerta', { body: `${from} está te chamando no Concord.`, silent: true }).onclick = () => window.focus()
-}
-
 export function showNotification(title: string, body: string, onclick: () => void) {
   if (!settings.notify || settings.status === 'dnd' || !('Notification' in window) || Notification.permission !== 'granted') return
   const n = new Notification(title, { body, silent: true })

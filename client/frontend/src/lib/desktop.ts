@@ -4,7 +4,6 @@ type Desktop = {
   minimize(): void
   toggleMaximize(): void
   close(): void
-  attention(): void
   isMaximized(): Promise<boolean>
   onMaximized(fn: (maximized: boolean) => void): void
   screenSources(): Promise<ScreenSource[]>

@@ -5,14 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +30,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	s := &server{db: db, hub: newHub(), lk: livekit{URL: "ws://lk", Key: "k", Secret: "s"}, files: t.TempDir(), pix: &pix{used: map[int64]bool{}}}
+	s := &server{db: db, hub: newHub(), lk: livekit{URL: "ws://lk", Key: "k", Secret: "s"}, files: t.TempDir()}
 	ts := httptest.NewServer(s.routes())
 	t.Cleanup(ts.Close)
 	return &harness{t, s, ts}
@@ -296,186 +294,6 @@ func TestTiroSoDoDono(t *testing.T) {
 	}
 }
 
-func TestAlertaSoDoDono(t *testing.T) {
-	h := newHarness(t)
-	invite, _ := h.s.bootstrapInvite()
-	var ana, beto session
-	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
-	var inv struct{ Code string }
-	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
-	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	dial := func(token string) *websocket.Conn {
-		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { conn.CloseNow() })
-		return conn
-	}
-	a, b := dial(ana.Token), dial(beto.Token)
-	next := func(conn *websocket.Conn) map[string]any {
-		for {
-			var ev map[string]any
-			if err := wsjson.Read(ctx, conn, &ev); err != nil {
-				t.Fatal(err)
-			}
-			if ev["type"] == "alert" {
-				return ev
-			}
-		}
-	}
-
-	// A ana é dona do grupo e o beto não: o alerta dela chega, o dele some.
-	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
-	wsjson.Write(ctx, a, map[string]string{"type": "alert", "to": "beto"})
-	if ev := next(b); ev["from"] != "ana" {
-		t.Fatalf("alerta errado: %v", ev)
-	}
-	readCtx, stop := context.WithTimeout(ctx, 300*time.Millisecond)
-	defer stop()
-	for {
-		var ev map[string]any
-		if err := wsjson.Read(readCtx, a, &ev); err != nil {
-			break
-		}
-		if ev["type"] == "alert" {
-			t.Fatalf("alerta de quem não é dono passou: %v", ev)
-		}
-	}
-
-	// No mês grátis o beto também alerta, e o servidor avisa o app até quando vale.
-	var cfg map[string]any
-	h.call("GET", "/api/config", "", nil, 200, &cfg)
-	if _, ok := cfg["freeAlertsUntil"]; ok {
-		t.Fatalf("promoção sem prazo apareceu: %v", cfg)
-	}
-	h.s.freeAlerts = time.Now().Add(time.Hour)
-	h.call("GET", "/api/config", "", nil, 200, &cfg)
-	if _, ok := cfg["freeAlertsUntil"]; !ok {
-		t.Fatalf("promoção não apareceu: %v", cfg)
-	}
-	a = dial(ana.Token)
-	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
-	if ev := next(a); ev["from"] != "beto" {
-		t.Fatalf("alerta errado: %v", ev)
-	}
-}
-
-func TestAlertaPago(t *testing.T) {
-	h := newHarness(t)
-	invite, _ := h.s.bootstrapInvite()
-	var ana, beto session
-	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
-	var inv struct{ Code string }
-	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
-	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
-
-	// Sem Access Token o alerta pago nem existe.
-	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ana"}, 404, nil)
-
-	var mu sync.Mutex
-	status, reference := "pending", ""
-	mp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		if r.Header.Get("Authorization") != "Bearer tok" {
-			http.Error(w, "sem token", 401)
-			return
-		}
-		switch {
-		case r.Method == "POST" && r.URL.Path == "/v1/payments":
-			var in map[string]any
-			json.NewDecoder(r.Body).Decode(&in)
-			if r.Header.Get("X-Idempotency-Key") == "" || in["payment_method_id"] != "pix" || in["transaction_amount"] != 5.0 {
-				http.Error(w, "pedido errado", 400)
-				return
-			}
-			reference = in["external_reference"].(string)
-			fmt.Fprint(w, `{"id":77,"status":"pending","point_of_interaction":{"transaction_data":{"qr_code":"00020126pix","qr_code_base64":"iVBOR"}}}`)
-		case r.Method == "GET" && r.URL.Path == "/v1/payments/77":
-			json.NewEncoder(w).Encode(map[string]any{"id": 77, "status": status, "external_reference": reference, "transaction_amount": 5.0})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer mp.Close()
-	h.s.pix.token, h.s.pix.api = "tok", mp.URL
-
-	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ninguem"}, 404, nil)
-	var pay struct {
-		ID          int64
-		Code, Image string
-	}
-	h.call("POST", "/api/alerts", beto.Token, map[string]string{"to": "ana"}, 200, &pay)
-	if pay.ID != 77 || pay.Code != "00020126pix" || pay.Image != "iVBOR" {
-		t.Fatalf("pix errado: %+v", pay)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	a, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+ana.Token, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.CloseNow()
-	alerts := make(chan map[string]any, 4)
-	go func() {
-		for {
-			var ev map[string]any
-			if wsjson.Read(ctx, a, &ev) != nil {
-				return
-			}
-			if ev["type"] == "alert" {
-				alerts <- ev
-			}
-		}
-	}()
-	check := func(token string, want int) string {
-		var out struct{ Status string }
-		h.call("GET", "/api/alerts/77", token, nil, want, &out)
-		return out.Status
-	}
-
-	if got := check(beto.Token, 200); got != "pending" {
-		t.Fatalf("status %q", got)
-	}
-	// Só quem pagou consulta o próprio pagamento.
-	check(ana.Token, 404)
-	select {
-	case ev := <-alerts:
-		t.Fatalf("alertou antes do Pix cair: %v", ev)
-	case <-time.After(300 * time.Millisecond):
-	}
-	mu.Lock()
-	status = "approved"
-	mu.Unlock()
-	// Quem pagou pode ter fechado o app: o aviso do Mercado Pago basta para tocar.
-	res, err := http.Post(h.ts.URL+"/pix/webhook?data.id=77&type=payment", "application/json", nil)
-	if err != nil || res.StatusCode != 200 {
-		t.Fatalf("webhook: %v %v", err, res)
-	}
-	res.Body.Close()
-	select {
-	case ev := <-alerts:
-		if ev["from"] != "beto" {
-			t.Fatalf("alerta errado: %v", ev)
-		}
-	case <-ctx.Done():
-		t.Fatal("pagamento aprovado não tocou o alerta")
-	}
-	if got := check(beto.Token, 200); got != "approved" {
-		t.Fatalf("status %q", got)
-	}
-	select {
-	case ev := <-alerts:
-		t.Fatalf("o mesmo pagamento alertou duas vezes: %v", ev)
-	case <-time.After(300 * time.Millisecond):
-	}
-}
-
 func TestVersaoMinima(t *testing.T) {
 	h := newHarness(t)
 	h.s.minClient = "0.19.0"
@@ -503,7 +321,6 @@ func TestVersaoMinima(t *testing.T) {
 		{"/ws", "", http.StatusUpgradeRequired},
 		{"/ws?v=0.19.0", "", http.StatusUnauthorized},
 		{"/api/config", "", http.StatusOK},
-		{"/pix/webhook", "", http.StatusMethodNotAllowed},
 		{"/media/x", "", http.StatusNotFound},
 	}
 	for _, c := range cases {
@@ -971,68 +788,5 @@ func TestMinijogos(t *testing.T) {
 	h.call("POST", play, beto.Token, map[string]string{"choice": "tesoura"}, 204, nil)
 	if g := seen(); g.Picks["ana"] != "pedra" || g.Picks["beto"] != "tesoura" || g.Result != "ana" {
 		t.Fatalf("resultado errado: %+v", g)
-	}
-}
-
-func TestAlertaDePresente(t *testing.T) {
-	h := newHarness(t)
-	invite, _ := h.s.bootstrapInvite()
-	var ana, beto session
-	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
-	var inv struct{ Code string }
-	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
-	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
-
-	// Só quem hospeda dá presente, e não para si mesmo nem para quem não existe.
-	h.call("POST", "/api/alerts/gift", beto.Token, map[string]string{"to": "ana"}, 403, nil)
-	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "ana"}, 404, nil)
-	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "zé"}, 404, nil)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	dial := func(token string) *websocket.Conn {
-		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { conn.CloseNow() })
-		return conn
-	}
-	next := func(conn *websocket.Conn, kind string) map[string]any {
-		for {
-			var ev map[string]any
-			if err := wsjson.Read(ctx, conn, &ev); err != nil {
-				t.Fatal(err)
-			}
-			if ev["type"] == kind {
-				return ev
-			}
-		}
-	}
-	a, b := dial(ana.Token), dial(beto.Token)
-
-	var gift, again, mine struct{ Until int64 }
-	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "beto"}, 200, &gift)
-	if left := gift.Until - time.Now().Unix(); left < 29*86400 || left > 31*86400 {
-		t.Fatalf("presente de %d s", left)
-	}
-	if ev := next(b, "alertgift"); ev["from"] != "ana" {
-		t.Fatalf("aviso errado: %v", ev)
-	}
-	h.call("GET", "/api/alerts/free", beto.Token, nil, 200, &mine)
-	if mine.Until != gift.Until {
-		t.Fatalf("beto vê %d, ganhou %d", mine.Until, gift.Until)
-	}
-
-	// Com o presente o beto alerta sem ser dono e sem promoção.
-	wsjson.Write(ctx, b, map[string]string{"type": "alert", "to": "ana"})
-	if ev := next(a, "alert"); ev["from"] != "beto" {
-		t.Fatalf("alerta errado: %v", ev)
-	}
-
-	// Segundo presente soma mais um mês.
-	h.call("POST", "/api/alerts/gift", ana.Token, map[string]string{"to": "beto"}, 200, &again)
-	if again.Until-gift.Until != 30*86400 {
-		t.Fatalf("não somou: %d depois de %d", again.Until, gift.Until)
 	}
 }

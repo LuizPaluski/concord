@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { api, auth, loadPeople, mediaUrl, people, uploadFile, type Channel, type DM, type Guild, type Message, type Presence } from './lib/api.svelte'
-  import { alarm, askPermission, gunshot, ping, showNotification } from './lib/notify'
+  import { askPermission, gunshot, ping, showNotification } from './lib/notify'
   import { settings } from './lib/settings.svelte'
   import { spotify } from './lib/spotify.svelte'
   import { lastCall, voice } from './lib/voice.svelte'
@@ -19,8 +19,6 @@
   import Stage from './Stage.svelte'
   import StatusMenu from './StatusMenu.svelte'
   import PollModal from './PollModal.svelte'
-  import PixAlert from './PixAlert.svelte'
-  import FreeAlert from './FreeAlert.svelte'
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
   import { control } from './lib/control.svelte'
@@ -271,12 +269,6 @@
     else if (ev.type === 'server') serverChanged(ev.id).catch(notify)
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
-    else if (ev.type === 'alert') {
-      alarm(ev.from)
-      desktop?.attention()
-      notify(`${ev.from} mandou um alerta para você.`)
-    }
-    else if (ev.type === 'alertgift') gift = { from: ev.from, until: ev.until }
     else if (ev.type === 'sound') voice.playSound(ev.file)
     else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
@@ -493,33 +485,6 @@
     if (Date.now() - lastShot < 1500) return
     lastShot = Date.now()
     ws?.send(JSON.stringify({ type: 'shot' }))
-  }
-
-  // Alerta pago: só aparece se o servidor tiver o Mercado Pago configurado.
-  let pixOn = $state(false)
-  let pixTo = $state('')
-  let freeUntil = $state('')
-  // Mês de alerta que quem hospeda deu de presente; em segundos, como vem do servidor.
-  let gift = $state<{ from: string; until: number } | null>(null)
-  api<{ until: number }>('/api/alerts/free').then((g) => g.until && (gift ??= { from: '', until: g.until }), () => {})
-  const freeAlerts = $derived(owner || !!freeUntil || (gift?.until ?? 0) * 1000 > Date.now())
-  // Quem hospeda o Concord é o dono do primeiro grupo, e só ele dá alerta de presente.
-  const host = $derived(guilds.find((g) => g.id === 1)?.owner === me.id)
-
-  async function giveAlerts(name: string) {
-    const { until } = await api<{ until: number }>('/api/alerts/gift', { method: 'POST', body: { to: name } })
-    notify(`${name} ganhou alerta grátis até ${new Date(until * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}.`)
-  }
-  fetch(auth.session!.server + '/api/config')
-    .then((r) => r.json())
-    .then((c: { pix?: boolean; freeAlertsUntil?: string }) => ((pixOn = !!c.pix), (freeUntil = c.freeAlertsUntil ?? '')), () => {})
-
-  let lastAlert = 0
-  function sendAlert(name: string) {
-    if (Date.now() - lastAlert < 5000) return notify('Espere uns segundos para alertar de novo.')
-    lastAlert = Date.now()
-    ws?.send(JSON.stringify({ type: 'alert', to: name }))
-    notify(`Alerta enviado para ${name}.`)
   }
 
   function showPreview(e: MouseEvent, name: string) {
@@ -888,10 +853,7 @@
         profile={people[card.name]}
         online={card.name === me.name ? myStatus : statusOf(card.name)}
         status={card.name === me.name ? { text: settings.statusText, game, music: myMusic, art } : presenceOf(card.name)}
-       onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined}
-        paidAlert={!freeAlerts}
-        ongift={host && card.name !== me.name ? () => giveAlerts(card!.name).catch(notify) : undefined}
-        onalert={card.name !== me.name && roster.includes(card.name) && (freeAlerts || pixOn) ? () => (freeAlerts ? sendAlert(card!.name) : ((pixTo = card!.name), (card = null))) : undefined} />
+       onmessage={card.name !== me.name ? () => openDM(card!.name) : undefined} />
     </div>
   {/if}
 
@@ -907,17 +869,6 @@
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
   <ControlPrompt />
-  {#if freeUntil}<FreeAlert until={freeUntil} />{/if}
-  {#if gift?.from}<FreeAlert until={new Date(gift.until * 1000).toISOString()} from={gift.from} />{/if}
-  {#if pixTo}
-    <PixAlert
-      to={pixTo}
-      onerror={notify}
-      onclose={(paid) => {
-        if (paid) notify(`Pix recebido. Alerta enviado para ${pixTo}.`)
-        pixTo = ''
-      }} />
-  {/if}
   {#if pollOpen}<PollModal channel={currentId} onclose={() => (pollOpen = false)} onerror={notify} />{/if}
 </div>
 

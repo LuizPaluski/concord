@@ -20,7 +20,6 @@ services:
       LIVEKIT_KEY: ${LIVEKIT_KEY}
       LIVEKIT_SECRET: ${LIVEKIT_SECRET}
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
-      MERCADO_PAGO_TOKEN: ${MERCADO_PAGO_TOKEN:-}
     volumes:
       - concord:/data
 
