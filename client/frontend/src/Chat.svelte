@@ -21,6 +21,7 @@
   import PollModal from './PollModal.svelte'
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
+  import Countdown from './Countdown.svelte'
   import { control } from './lib/control.svelte'
   import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
@@ -869,6 +870,7 @@
   {#if modal === 'add'}<AddServer onclose={() => (modal = null)} ondone={(id) => ((modal = null), serverChanged(id).then(() => openServer(id)).catch(notify))} />{/if}
   {#if voice.picking}<SourcePicker onerror={notify} />{/if}
   <ControlPrompt />
+  <Countdown />
   {#if pollOpen}<PollModal channel={currentId} onclose={() => (pollOpen = false)} onerror={notify} />{/if}
 </div>
 

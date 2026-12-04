@@ -790,3 +790,17 @@ func TestMinijogos(t *testing.T) {
 		t.Fatalf("resultado errado: %+v", g)
 	}
 }
+
+func TestContagemDoFim(t *testing.T) {
+	h := newHarness(t)
+	var cfg map[string]any
+	h.call("GET", "/api/config", "", nil, 200, &cfg)
+	if _, ok := cfg["shutdownAt"]; ok {
+		t.Fatalf("fim sem data apareceu: %v", cfg)
+	}
+	h.s.shutdownAt = time.Date(2026, 12, 5, 0, 0, 0, 0, time.FixedZone("BRT", -3*3600))
+	h.call("GET", "/api/config", "", nil, 200, &cfg)
+	if cfg["shutdownAt"] != "2026-12-05T00:00:00-03:00" {
+		t.Fatalf("fim errado: %v", cfg)
+	}
+}

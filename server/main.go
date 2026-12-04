@@ -23,11 +23,12 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		// 0.29.0: sai o alerta; versões antigas mostrariam um botão que não faz nada.
-		// Subir só depois da release estar publicada.
-		minClient: "0.29.0",
-		yt:        oembed,
-		lk:        livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
+		// 0.30.0: contagem até o desligamento. Subir só depois da release estar publicada.
+		minClient: "0.30.0",
+		// Hora em que o timer concord-fim da VPS derruba tudo; o app mostra quanto falta.
+		shutdownAt: time.Date(2026, 12, 5, 0, 0, 0, 0, time.FixedZone("BRT", -3*3600)),
+		yt:         oembed,
+		lk:         livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
 	}
 	if s.lk.URL == "" || s.lk.Key == "" || s.lk.Secret == "" {
 		log.Fatal("defina LIVEKIT_URL, LIVEKIT_KEY e LIVEKIT_SECRET")

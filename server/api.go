@@ -27,8 +27,9 @@ type server struct {
 	files   string // pasta dos anexos
 	spotify string // Client ID do app do Spotify de quem hospeda; vazio esconde o recurso
 	// minClient barra apps mais velhos que essa versão; vazio libera todos.
-	minClient string
-	yt        func(id string) (video, error) // título do vídeo; trocado nos testes
+	minClient  string
+	yt         func(id string) (video, error) // título do vídeo; trocado nos testes
+	shutdownAt time.Time                      // quando o Concord desliga de vez; zero é nunca
 }
 
 type user struct {
@@ -441,7 +442,11 @@ func coverArt(link string) bool {
 
 // config diz ao app o que este servidor oferece. Público: não tem segredo nenhum.
 func (s *server) config(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"spotifyClientId": s.spotify})
+	cfg := map[string]any{"spotifyClientId": s.spotify}
+	if !s.shutdownAt.IsZero() {
+		cfg["shutdownAt"] = s.shutdownAt
+	}
+	writeJSON(w, cfg)
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
