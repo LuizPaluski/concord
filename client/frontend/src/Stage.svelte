@@ -70,7 +70,7 @@
   </header>
 
   <div class="content">
-    {#if joined && watch}<WatchPlayer {watch} onaction={onwatch} />{/if}
+    {#if joined && watch && !watch.audio}<WatchPlayer {watch} onaction={onwatch} />{/if}
     {#if joined && voice.screens.length}
       {#if main}
         <div class="screens single" class:full={hidden}>

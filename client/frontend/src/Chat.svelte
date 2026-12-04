@@ -23,7 +23,9 @@
   import ControlPrompt from './ControlPrompt.svelte'
   import Countdown from './Countdown.svelte'
   import { control } from './lib/control.svelte'
-  import type { Watch, WatchAction } from './WatchPlayer.svelte'
+  import { videoId, type Watch, type WatchAction } from './WatchPlayer.svelte'
+  import MusicBar from './MusicBar.svelte'
+  import { revealed } from './lib/reveal.svelte'
   import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
   import SpotifyBar from './SpotifyBar.svelte'
@@ -382,6 +384,15 @@
   async function send() {
     const body = draft.trim()
     if ((!body && !pending) || sending) return
+    const tocar = revealed() && !pending && body.match(/^\/tocar\s+(\S+)$/)
+    if (tocar) {
+      const video = videoId(tocar[1])
+      if (!voice.channel) return notify('Entre numa call para tocar música.')
+      if (!video) return notify('Link do YouTube inválido.')
+      sendWatch({ action: 'add', video, audio: true })
+      draft = ''
+      return
+    }
     sending = true
     try {
       const file = pending ? (await uploadFile(pending.file)).id : undefined
@@ -637,6 +648,7 @@
     {/if}
 
     {#if voice.channel && spotify.available}<SpotifyBar />{/if}
+    {#if voice.channel && revealed()}<MusicBar {watch} onaction={sendWatch} onerror={notify} />{/if}
     {#if voice.channel || voice.connecting}
       <div class="voice-panel">
         <div class="voice-status">

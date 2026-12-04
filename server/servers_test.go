@@ -724,6 +724,22 @@ func TestFilaDoYouTube(t *testing.T) {
 	expect("ccccccccccc", "eeeeeeeeeee")
 	send(a, "stop", "")
 	expect("", "")
+
+	// Música: o modo vem de quem abriu a fila e não muda com quem põe depois.
+	wsjson.Write(ctx, b, map[string]any{"type": "watch", "action": "add", "video": "fffffffffff", "audio": true})
+	if w, _ := next(); w == nil || !w.Audio {
+		t.Fatalf("música abriu sem modo áudio: %+v", w)
+	}
+	send(a, "add", "ggggggggggg")
+	if w, _ := next(); w == nil || !w.Audio || ids(w.Queue) != "ggggggggggg" {
+		t.Fatalf("vídeo na fila tirou o modo áudio: %+v", w)
+	}
+	send(a, "stop", "")
+	expect("", "")
+	send(a, "add", "hhhhhhhhhhh")
+	if w, _ := next(); w == nil || w.Audio {
+		t.Fatalf("modo áudio sobrou depois de parar: %+v", w)
+	}
 }
 
 func TestMinijogos(t *testing.T) {
