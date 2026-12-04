@@ -25,6 +25,7 @@ type message struct {
 	Reactions []reaction  `json:"reactions"`
 	Poll      *poll       `json:"poll,omitempty"`
 	Game      *game       `json:"game,omitempty"`
+	PinnedAt  int64       `json:"pinnedAt,omitempty"`
 	CreatedAt int64       `json:"createdAt"`
 }
 
@@ -78,31 +79,20 @@ func (s *server) toChannel(c channel, event map[string]any) {
 	s.hub.sendTo(ids, event)
 }
 
-func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
-	c, owner, err := s.channelAccess(u, r.PathValue("id"))
-	if !gate(w, err, owner, false) {
-		return
-	}
-	before := int64(math.MaxInt64)
-	if v := r.URL.Query().Get("before"); v != "" {
-		if before, err = strconv.ParseInt(v, 10, 64); err != nil {
-			http.Error(w, "before inválido", http.StatusBadRequest)
-			return
-		}
-	}
-	rows, err := s.db.Query(`
-		SELECT m.id, m.channel_id, u.name, u.id, m.body, m.created_at, coalesce(m.edited_at, 0),
-			f.id, f.mime, f.name, f.size, p.id, pu.name, p.body, m.poll, m.game
-		FROM messages m
-		JOIN users u ON u.id = m.user_id
-		LEFT JOIN files f ON f.id = m.file_id
-		LEFT JOIN messages p ON p.id = m.reply_to
-		LEFT JOIN users pu ON pu.id = p.user_id
-		WHERE m.channel_id = ? AND m.id < ?
-		ORDER BY m.id DESC LIMIT 50`, c.ID, before)
+const selectMessages = `
+	SELECT m.id, m.channel_id, u.name, u.id, m.body, m.created_at, coalesce(m.edited_at, 0),
+		f.id, f.mime, f.name, f.size, p.id, pu.name, p.body, m.poll, m.game, coalesce(m.pinned_at, 0)
+	FROM messages m
+	JOIN users u ON u.id = m.user_id
+	LEFT JOIN files f ON f.id = m.file_id
+	LEFT JOIN messages p ON p.id = m.reply_to
+	LEFT JOIN users pu ON pu.id = p.user_id
+	`
+
+func (s *server) queryMessages(where string, args ...any) ([]message, error) {
+	rows, err := s.db.Query(selectMessages+where, args...)
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	msgs := []message{}
@@ -111,9 +101,8 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 		var fid, fmime, fname, pAuthor, pBody, pollRaw, gameRaw sql.NullString
 		var fsize, pid sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Channel, &m.Author, &m.AuthorID, &m.Body, &m.CreatedAt, &m.EditedAt,
-			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody, &pollRaw, &gameRaw); err != nil {
-			fail(w, err)
-			return
+			&fid, &fmime, &fname, &fsize, &pid, &pAuthor, &pBody, &pollRaw, &gameRaw, &m.PinnedAt); err != nil {
+			return nil, err
 		}
 		if fid.Valid {
 			m.File = &attachment{fid.String, fmime.String, fname.String, fsize.Int64}
@@ -131,7 +120,23 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
 		}
 		msgs = append(msgs, m)
 	}
-	if err := rows.Err(); err != nil {
+	return msgs, rows.Err()
+}
+
+func (s *server) listMessages(w http.ResponseWriter, r *http.Request, u user) {
+	c, owner, err := s.channelAccess(u, r.PathValue("id"))
+	if !gate(w, err, owner, false) {
+		return
+	}
+	before := int64(math.MaxInt64)
+	if v := r.URL.Query().Get("before"); v != "" {
+		if before, err = strconv.ParseInt(v, 10, 64); err != nil {
+			http.Error(w, "before inválido", http.StatusBadRequest)
+			return
+		}
+	}
+	msgs, err := s.queryMessages(`WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT 50`, c.ID, before)
+	if err != nil {
 		fail(w, err)
 		return
 	}

@@ -17,6 +17,7 @@ export type Message = {
   reactions: Reaction[]
   poll?: Poll
   game?: Game
+  pinnedAt?: number
   createdAt: number
 }
 export type DM = { channel: number; user: string; last: number }

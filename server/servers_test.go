@@ -804,3 +804,65 @@ func TestContagemDoFim(t *testing.T) {
 		t.Fatalf("fim errado: %v", cfg)
 	}
 }
+
+func TestFixadas(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto, carla session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	for name, who := range map[string]*session{"beto": &beto, "carla": &carla} {
+		var inv struct{ Code string }
+		h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+		h.call("POST", "/api/register", "", credentials{inv.Code, name, "senha-forte"}, 200, who)
+	}
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	geral := "/api/channels/" + itoa(chans[0].ID)
+	var m message
+	h.call("POST", geral+"/messages", beto.Token, map[string]any{"body": "regras do grupo"}, 200, &m)
+	pin := "/api/messages/" + itoa(m.ID) + "/pin"
+
+	// Nem outro membro nem quem está fora da conversa fixa.
+	h.call("POST", pin, carla.Token, map[string]bool{"pinned": true}, 403, nil)
+	var d dm
+	h.call("POST", "/api/dms", ana.Token, map[string]string{"user": "beto"}, 200, &d)
+	var segredo message
+	h.call("POST", "/api/channels/"+itoa(d.Channel)+"/messages", ana.Token, map[string]any{"body": "segredo"}, 200, &segredo)
+	h.call("POST", "/api/messages/"+itoa(segredo.ID)+"/pin", carla.Token, map[string]bool{"pinned": true}, 404, nil)
+	h.call("GET", "/api/channels/"+itoa(d.Channel)+"/pins", carla.Token, nil, 404, nil)
+	// Em conversa direta qualquer um dos dois fixa, mesmo a mensagem do outro.
+	h.call("POST", "/api/messages/"+itoa(segredo.ID)+"/pin", beto.Token, map[string]bool{"pinned": true}, 204, nil)
+
+	h.call("POST", pin, beto.Token, map[string]bool{"pinned": true}, 204, nil)
+	var pins []message
+	h.call("GET", geral+"/pins", carla.Token, nil, 200, &pins)
+	if len(pins) != 1 || pins[0].Body != "regras do grupo" || pins[0].Author != "beto" || pins[0].PinnedAt == 0 {
+		t.Fatalf("lista de fixadas errada: %+v", pins)
+	}
+	var msgs []message
+	h.call("GET", geral+"/messages", carla.Token, nil, 200, &msgs)
+	if msgs[0].PinnedAt == 0 {
+		t.Fatalf("mensagem fixada sem pinnedAt: %+v", msgs[0])
+	}
+
+	// A dona do grupo desafixa mensagem dos outros.
+	h.call("POST", pin, ana.Token, map[string]bool{"pinned": false}, 204, nil)
+	h.call("GET", geral+"/pins", carla.Token, nil, 200, &pins)
+	if len(pins) != 0 {
+		t.Fatalf("desafixar não tirou da lista: %+v", pins)
+	}
+
+	for i := range maxPins {
+		var n message
+		h.call("POST", geral+"/messages", ana.Token, map[string]any{"body": "fixa " + itoa(int64(i))}, 200, &n)
+		h.call("POST", "/api/messages/"+itoa(n.ID)+"/pin", ana.Token, map[string]bool{"pinned": true}, 204, nil)
+	}
+	h.call("POST", pin, beto.Token, map[string]bool{"pinned": true}, 409, nil)
+	// Fixar de novo uma que já está fixada não conta como nova.
+	h.call("GET", geral+"/pins", ana.Token, nil, 200, &pins)
+	h.call("POST", "/api/messages/"+itoa(pins[0].ID)+"/pin", ana.Token, map[string]bool{"pinned": true}, 204, nil)
+	h.call("GET", "/api/channels/"+itoa(d.Channel)+"/pins", ana.Token, nil, 200, &pins)
+	if len(pins) != 1 {
+		t.Fatalf("o limite é por canal: %+v", pins)
+	}
+}
