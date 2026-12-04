@@ -3,6 +3,7 @@
   import Attachment from './lib/Attachment.svelte'
   import Avatar from './lib/Avatar.svelte'
   import EmojiPicker from './lib/EmojiPicker.svelte'
+  import { emojiUrl } from './lib/emojis.svelte'
   import Icon from './lib/Icon.svelte'
   import MessageBody from './lib/MessageBody.svelte'
   import Name from './lib/Name.svelte'
@@ -105,7 +106,7 @@
       {#if m.reactions?.length}
         <div class="reactions">
           {#each m.reactions as r (r.emoji)}
-            <button class="chip" class:on={r.users.includes(me)} title={r.users.join(', ')} onclick={() => react(r.emoji)}>{r.emoji} <span>{r.users.length}</span></button>
+            <button class="chip" class:on={r.users.includes(me)} title={r.users.join(', ')} onclick={() => react(r.emoji)}>{#if emojiUrl(r.emoji)}<img src={emojiUrl(r.emoji)} alt={r.emoji} />{:else}{r.emoji}{/if} <span>{r.users.length}</span></button>
           {/each}
         </div>
       {/if}
@@ -283,6 +284,12 @@
     border: 1px solid transparent;
     font-size: 15px;
     background: var(--sidebar);
+  }
+
+  .chip img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
   }
 
   .chip span {

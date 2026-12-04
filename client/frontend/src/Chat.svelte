@@ -7,6 +7,7 @@
   import { spotify } from './lib/spotify.svelte'
   import { lastCall, voice } from './lib/voice.svelte'
   import EmojiPicker from './lib/EmojiPicker.svelte'
+  import { loadEmojis } from './lib/emojis.svelte'
   import Avatar from './lib/Avatar.svelte'
   import Icon from './lib/Icon.svelte'
   import Name from './lib/Name.svelte'
@@ -219,6 +220,7 @@
 
   async function openServer(id: number, keep = 0, reload = false) {
     if (id !== serverId) (currentId = 0), (messages = [])
+    loadEmojis(id).catch(notify)
     serverId = id
     localStorage.setItem(SERVER_KEY, String(id))
     unreadServers.delete(id)
@@ -268,6 +270,7 @@
   function handle(ev: { type: string; [k: string]: any }) {
     if (ev.type === 'presence') presence = ev.users
     else if (ev.type === 'server') serverChanged(ev.id).catch(notify)
+    else if (ev.type === 'emojis' && ev.server === serverId) loadEmojis(ev.server).catch(notify)
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
     else if (ev.type === 'shot' && !voice.deafened) gunshot()
     else if (ev.type === 'sound') voice.playSound(ev.file)
