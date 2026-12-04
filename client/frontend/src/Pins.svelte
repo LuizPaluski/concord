@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MessageBody from './lib/MessageBody.svelte'
   import { api, type Message } from './lib/api.svelte'
   import Avatar from './lib/Avatar.svelte'
   import Icon from './lib/Icon.svelte'
@@ -44,7 +45,7 @@
           <Avatar name={m.author} size={24} />
           <div>
             <div class="meta"><strong><Name name={m.author} /></strong> <time>{stamp(m.createdAt)}</time></div>
-            <p>{m.body || m.file?.name || m.poll?.question || 'jogo'}</p>
+            <p>{#if m.body}<MessageBody body={m.body} />{:else}{m.file?.name || m.poll?.question || 'jogo'}{/if}</p>
           </div>
         </button>
       {:else}
