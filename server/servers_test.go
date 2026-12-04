@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -802,5 +803,123 @@ func TestContagemDoFim(t *testing.T) {
 	h.call("GET", "/api/config", "", nil, 200, &cfg)
 	if cfg["shutdownAt"] != "2026-12-05T00:00:00-03:00" {
 		t.Fatalf("fim errado: %v", cfg)
+	}
+}
+
+func TestJogoDeDesenhar(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto, caio session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	for _, s := range []*session{&beto, &caio} {
+		var inv struct{ Code string }
+		h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+		h.call("POST", "/api/register", "", credentials{inv.Code, map[*session]string{&beto: "beto", &caio: "caio"}[s], "senha-forte"}, 200, s)
+	}
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	geral := chans[0].ID
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dial := func(token string) *websocket.Conn {
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws?token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		return conn
+	}
+	a, b, c := dial(ana.Token), dial(beto.Token), dial(caio.Token)
+	act := func(conn *websocket.Conn, d map[string]any) {
+		wsjson.Write(ctx, conn, map[string]any{"type": "draw", "channel": geral, "draw": d})
+	}
+	type event struct {
+		Type    string
+		Game    drawGame
+		Word    string
+		User    string
+		Text    string
+		Hit     bool
+		Strokes []stroke
+		raw     string
+	}
+	// next lê até chegar um evento do tipo pedido e devolve também o que veio antes.
+	next := func(conn *websocket.Conn, kind string, until func(event) bool) (event, []event) {
+		var seen []event
+		for {
+			var raw json.RawMessage
+			if err := wsjson.Read(ctx, conn, &raw); err != nil {
+				t.Fatalf("esperando %s: %v", kind, err)
+			}
+			var ev event
+			json.Unmarshal(raw, &ev)
+			ev.raw = string(raw)
+			seen = append(seen, ev)
+			if ev.Type == kind && (until == nil || until(ev)) {
+				return ev, seen
+			}
+		}
+	}
+
+	act(a, map[string]any{"action": "start"})
+	next(b, "draw", nil)
+	act(b, map[string]any{"action": "start"})
+	if ev, _ := next(b, "draw.error", nil); ev.raw == "" {
+		t.Fatal("segundo jogo no mesmo canal passou")
+	}
+	act(b, map[string]any{"action": "join"})
+	act(c, map[string]any{"action": "join"})
+	next(a, "draw", func(ev event) bool { return len(ev.Game.Players) == 3 })
+	act(a, map[string]any{"action": "go"})
+
+	mine, _ := next(a, "draw", func(ev event) bool { return ev.Game.Turn == 1 })
+	word := mine.Word
+	if mine.Game.Drawer != "ana" || word == "" || mine.Game.Turns != 9 {
+		t.Fatalf("rodada 1 errada: %+v", mine)
+	}
+	theirs, _ := next(b, "draw", func(ev event) bool { return ev.Game.Turn == 1 })
+	if theirs.Word != "" || strings.Contains(theirs.raw, word) || utf8.RuneCountInString(theirs.Game.Hint) != utf8.RuneCountInString(word) {
+		t.Fatalf("palavra vazou para quem chuta: %s", theirs.raw)
+	}
+
+	act(a, map[string]any{"action": "stroke", "strokes": []stroke{{C: "#ff0000", W: 0.01, P: []float64{0.1, 0.2, 0.3, 0.4}}, {C: "red", W: 0.01, P: []float64{0, 0}}}})
+	if ev, _ := next(b, "draw.stroke", nil); len(ev.Strokes) != 1 || ev.Strokes[0].P[3] != 0.4 {
+		t.Fatalf("traço errado: %s", ev.raw)
+	}
+	act(b, map[string]any{"action": "stroke", "strokes": []stroke{{C: "#000000", W: 0.01, P: []float64{0.5, 0.5}}}})
+
+	// Chute errado aparece para todos; o certo, escrito de outro jeito, só vira "acertou".
+	act(b, map[string]any{"action": "guess", "text": "xilofone"})
+	act(b, map[string]any{"action": "guess", "text": "  " + strings.ToUpper(plain(word)) + " "})
+	hit, before := next(c, "draw.guess", func(ev event) bool { return ev.Hit })
+	if hit.User != "beto" {
+		t.Fatalf("acerto errado: %s", hit.raw)
+	}
+	for _, ev := range before {
+		if strings.Contains(ev.raw, word) || strings.Contains(ev.raw, plain(word)) {
+			t.Fatalf("palavra vazou para o caio: %s", ev.raw)
+		}
+		if ev.Type == "draw.stroke" && ev.Strokes[0].P[0] == 0.5 {
+			t.Fatalf("traço de quem não desenha passou: %s", ev.raw)
+		}
+	}
+	if before[len(before)-2].Text != "xilofone" {
+		t.Fatalf("chute errado sumiu: %+v", before)
+	}
+	score, _ := next(c, "draw", nil)
+	if strings.Contains(score.raw, word) || score.Game.Scores["beto"] <= score.Game.Scores["ana"] || score.Game.Scores["ana"] != 10 {
+		t.Fatalf("placar errado: %s", score.raw)
+	}
+
+	// Com todo mundo acertando a rodada acaba e o beto desenha.
+	act(a, map[string]any{"action": "guess", "text": word})
+	if ev, _ := next(a, "draw.error", nil); !strings.Contains(ev.raw, "desenha") {
+		t.Fatalf("quem desenha chutou: %s", ev.raw)
+	}
+	act(c, map[string]any{"action": "guess", "text": word})
+	round2, _ := next(c, "draw", func(ev event) bool { return ev.Game.Turn == 2 })
+	if round2.Game.Drawer != "beto" || round2.Game.Last != word || len(round2.Game.Guessed) != 0 {
+		t.Fatalf("rodada 2 errada: %s", round2.raw)
 	}
 }

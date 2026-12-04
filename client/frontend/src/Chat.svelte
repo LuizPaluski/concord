@@ -22,6 +22,9 @@
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
   import Countdown from './Countdown.svelte'
+  import Draw from './Draw.svelte'
+  import { draw } from './lib/draw.svelte'
+  import { revealed } from './lib/reveal.svelte'
   import { control } from './lib/control.svelte'
   import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
@@ -179,6 +182,12 @@
   })
 
   const sendWatch = (a: WatchAction) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'watch', ...a }))
+  draw.send = (channel, d) => ws?.readyState === WebSocket.OPEN && (ws.send(JSON.stringify({ type: 'draw', channel, draw: d })), true)
+  // Derivado para a sincronização não repetir a cada tique do relógio da revelação.
+  const drawing = $derived(revealed())
+  $effect(() => {
+    if (current?.kind === 'text' && drawing) draw.sync(current.id)
+  })
 
   $effect(() => {
     if (!voice.notice) return
@@ -274,6 +283,8 @@
     else if (ev.type === 'soundstop') voice.stopSound()
     else if (ev.type === 'watch') watch = ev.watch && { ...ev.watch, at: Date.now() }
     else if (ev.type === 'watch.error') notify(ev.error)
+    else if (ev.type === 'draw.error') notify(ev.error)
+    else if (ev.type.startsWith('draw')) draw.on(ev)
     else if (ev.type === 'poll') {
       const m = messages.find((x) => x.id === ev.message)
       if (m) m.poll = ev.poll
@@ -710,6 +721,8 @@
         </button>{/if}
       </header>
 
+      {#if drawing && draw.boards[current.id]}<Draw channel={current.id} />{/if}
+
       <div class="messages" bind:this={scroller} onscroll={() => older().catch(notify)} onloadcapture={keepBottom} onloadedmetadatacapture={keepBottom}>
         <div class="spacer"></div>
         {#if !hasMore}
@@ -779,6 +792,7 @@
                 rivals={serverId === 0 ? [current.name] : roster.filter((n) => n !== me.name)}
                 pool={voice.channel ? members(voice.channel).map((p) => p.name) : serverId === 0 ? [me.name, current.name] : roster.filter((n) => online.has(n))}
                 poolLabel={voice.channel ? 'quem está na call' : serverId === 0 ? 'vocês dois' : 'quem está online'}
+                ondraw={() => ((gamesOpen = false), draw.send(currentId, { action: 'start' }))}
                 onstart={(g) => {
                   gamesOpen = false
                   api(`/api/channels/${currentId}/games`, { method: 'POST', body: g }).catch(notify)

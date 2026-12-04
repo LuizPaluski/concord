@@ -1,11 +1,12 @@
 <script lang="ts">
   import Avatar from './lib/Avatar.svelte'
   import Name from './lib/Name.svelte'
+  import { revealed } from './lib/reveal.svelte'
 
   type Start = { kind: 'dado'; sides: number } | { kind: 'moeda' } | { kind: 'sorteio'; pool: string[] } | { kind: 'jokenpo'; opponent: string }
 
   // pool: quem entra no sorteio (a call, ou quem está online); poolLabel diz de onde veio.
-  let { rivals, pool, poolLabel, onstart }: { rivals: string[]; pool: string[]; poolLabel: string; onstart: (g: Start) => void } = $props()
+  let { rivals, pool, poolLabel, onstart, ondraw }: { rivals: string[]; pool: string[]; poolLabel: string; onstart: (g: Start) => void; ondraw?: () => void } = $props()
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -32,6 +33,11 @@
     </div>
   {:else}
     <p>Ninguém para desafiar aqui.</p>
+  {/if}
+
+  {#if revealed() && ondraw}
+    <h4>Desenho</h4>
+    <button class="wide" onclick={ondraw}>Desenhe e adivinhe com o canal</button>
   {/if}
 </div>
 

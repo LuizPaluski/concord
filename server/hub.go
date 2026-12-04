@@ -36,8 +36,9 @@ type voiceState struct {
 type hub struct {
 	mu      sync.Mutex
 	clients map[*client]struct{}
-	jams    map[int64]jam    // música do Spotify compartilhada em cada canal de voz
-	watches map[int64]*watch // YouTube assistido junto em cada canal de voz
+	jams    map[int64]jam       // música do Spotify compartilhada em cada canal de voz
+	watches map[int64]*watch    // YouTube assistido junto em cada canal de voz
+	draws   map[int64]*drawGame // jogo de desenhar em cada canal de texto
 }
 
 // jam é o que o anfitrião está tocando; o estado vai e volta como o cliente mandou.
@@ -56,7 +57,7 @@ type presence struct {
 }
 
 func newHub() *hub {
-	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}, watches: map[int64]*watch{}}
+	return &hub{clients: map[*client]struct{}{}, jams: map[int64]jam{}, watches: map[int64]*watch{}, draws: map[int64]*drawGame{}}
 }
 
 func (h *hub) add(c *client) {
