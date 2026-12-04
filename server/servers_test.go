@@ -866,3 +866,66 @@ func TestFixadas(t *testing.T) {
 		t.Fatalf("o limite é por canal: %+v", pins)
 	}
 }
+
+func TestEmojis(t *testing.T) {
+	h := newHarness(t)
+	invite, _ := h.s.bootstrapInvite()
+	var ana, beto, caio session
+	h.call("POST", "/api/register", "", credentials{invite, "ana", "senha-forte"}, 200, &ana)
+	var inv struct{ Code string }
+	h.call("POST", "/api/servers/1/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "beto", "senha-forte"}, 200, &beto)
+	var g guild
+	h.call("POST", "/api/servers", ana.Token, guild{Name: "Jogos"}, 200, &g)
+	h.call("POST", "/api/servers/"+itoa(g.ID)+"/invites", ana.Token, nil, 200, &inv)
+	h.call("POST", "/api/register", "", credentials{inv.Code, "caio", "senha-forte"}, 200, &caio)
+
+	var up struct{ ID string }
+	json.Unmarshal(h.raw("POST", "/api/media", beto.Token, []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), 200), &up)
+	for _, name := range []string{"a", "Kekw", "com espaço", "ç", strings.Repeat("x", 33)} {
+		h.call("POST", "/api/servers/1/emojis", beto.Token, emoji{Name: name, Media: up.ID}, 400, nil)
+	}
+	h.call("POST", "/api/servers/1/emojis", beto.Token, emoji{Name: "kekw", Media: "NAOEXISTE"}, 400, nil)
+	var kekw emoji
+	h.call("POST", "/api/servers/1/emojis", beto.Token, emoji{Name: "kekw", Media: up.ID}, 200, &kekw)
+	h.call("POST", "/api/servers/1/emojis", ana.Token, emoji{Name: "kekw", Media: up.ID}, 409, nil)
+	// caio não está no grupo 1: não vê, não sobe, não apaga.
+	h.call("GET", "/api/servers/1/emojis", caio.Token, nil, 404, nil)
+	h.call("POST", "/api/servers/1/emojis", caio.Token, emoji{Name: "caio", Media: up.ID}, 404, nil)
+	h.call("DELETE", "/api/emojis/"+itoa(kekw.ID), caio.Token, nil, 404, nil)
+
+	var list []emoji
+	h.call("GET", "/api/servers/1/emojis", ana.Token, nil, 200, &list)
+	if len(list) != 1 || list[0].Name != "kekw" || list[0].Media != up.ID || list[0].Owner != "beto" {
+		t.Fatalf("lista de emojis errada: %+v", list)
+	}
+
+	// O mesmo nome vale em outro grupo.
+	h.call("POST", "/api/servers/"+itoa(g.ID)+"/emojis", caio.Token, emoji{Name: "kekw", Media: up.ID}, 200, nil)
+
+	for i := len(list); i < maxEmojis; i++ {
+		h.call("POST", "/api/servers/1/emojis", ana.Token, emoji{Name: "e" + strconv.Itoa(i), Media: up.ID}, 200, nil)
+	}
+	h.call("POST", "/api/servers/1/emojis", ana.Token, emoji{Name: "sobra", Media: up.ID}, 400, nil)
+
+	// Reação com :nome: cabe no limite.
+	var chans []channel
+	h.call("GET", "/api/servers/1/channels", ana.Token, nil, 200, &chans)
+	var m message
+	h.call("POST", "/api/channels/"+itoa(chans[0].ID)+"/messages", ana.Token, map[string]string{"body": "oi"}, 200, &m)
+	h.call("POST", "/api/messages/"+itoa(m.ID)+"/reactions", beto.Token, map[string]string{"emoji": ":" + strings.Repeat("x", 32) + ":"}, 204, nil)
+
+	// beto apaga o que subiu; o emoji da ana só a dona do grupo apaga.
+	h.call("GET", "/api/servers/1/emojis", ana.Token, nil, 200, &list)
+	var deAna emoji
+	for _, e := range list {
+		if e.Owner == "ana" {
+			deAna = e
+		}
+	}
+	h.call("DELETE", "/api/emojis/"+itoa(deAna.ID), beto.Token, nil, 403, nil)
+	h.call("DELETE", "/api/emojis/"+itoa(kekw.ID), beto.Token, nil, 204, nil)
+
+	// Apagar o grupo leva os emojis junto.
+	h.call("DELETE", "/api/servers/"+itoa(g.ID), ana.Token, nil, 204, nil)
+}

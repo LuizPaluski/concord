@@ -133,6 +133,16 @@ ALTER TABLE users ADD COLUMN alerts_until INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE messages ADD COLUMN pinned_at INTEGER;
 `,
+	`
+CREATE TABLE emojis (
+	id INTEGER PRIMARY KEY,
+	server_id INTEGER NOT NULL REFERENCES servers(id),
+	name TEXT NOT NULL,
+	media_id TEXT NOT NULL REFERENCES media(id),
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	UNIQUE (server_id, name)
+);
+`,
 }
 
 func openDB(path string) (*sql.DB, error) {

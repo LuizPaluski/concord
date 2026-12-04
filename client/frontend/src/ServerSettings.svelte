@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, mediaUrl, uploadImage, type Channel, type Guild } from './lib/api.svelte'
+  import { emojis } from './lib/emojis.svelte'
   import Icon from './lib/Icon.svelte'
+  import { revealed } from './lib/reveal.svelte'
 
   let { guild, channels, onclose, onerror }: { guild: Guild; channels: Channel[]; onclose: () => void; onerror: (err: unknown) => void } = $props()
 
@@ -11,6 +13,8 @@
   let icon = $state(guild.icon)
   let names = $state<Record<number, string>>({})
   let confirming = $state(false)
+  let emojiFile = $state<File | null>(null)
+  let emojiName = $state('')
   let busy = $state(false)
 
   async function run(fn: () => Promise<unknown>) {
@@ -42,6 +46,23 @@
   function remove(c: Channel) {
     if (confirm(`Apagar ${c.kind === 'text' ? '#' : ''}${c.name}? As mensagens dele somem junto.`)) run(() => api(`/api/channels/${c.id}`, { method: 'DELETE' }))
   }
+
+  function pickEmoji(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    emojiFile = input.files?.[0] ?? null
+    input.value = ''
+    if (emojiFile) emojiName = emojiFile.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 32)
+  }
+
+  // A lista se atualiza pelo evento emojis do ws.
+  const addEmoji = (file: File) =>
+    run(async () => {
+      const media = await uploadImage(file, 64, 64)
+      await api(`/api/servers/${guild.id}/emojis`, { method: 'POST', body: { name: emojiName, media } })
+      emojiFile = null
+    })
+
+  const removeEmoji = (id: number, name: string) => confirm(`Apagar o emoji :${name}:?`) && run(() => api(`/api/emojis/${id}`, { method: 'DELETE' }))
 
   const removeServer = () => run(async () => (await api(`/api/servers/${guild.id}`, { method: 'DELETE' }), onclose()))
 </script>
@@ -89,6 +110,33 @@
       {/each}
     </ul>
     <small class="hint">Clique no nome para renomear. Para criar canal, use o + ao lado da categoria.</small>
+
+    {#if revealed()}
+      <span class="label">Emojis ({emojis.list.length}/50)</span>
+      <ul class="emojis">
+        {#each emojis.list as e (e.id)}
+          <li>
+            <img src={mediaUrl(e.media)} alt="" />
+            <span class="grow">:{e.name}: <small>de {e.owner}</small></span>
+            <button class="icon-btn" title="Apagar emoji" aria-label="Apagar emoji {e.name}" disabled={busy} onclick={() => removeEmoji(e.id, e.name)}><Icon name="trash" size={18} /></button>
+          </li>
+        {/each}
+      </ul>
+      {#if emojiFile}
+        {@const file = emojiFile}
+        <form class="new-emoji" onsubmit={(e) => (e.preventDefault(), addEmoji(file))}>
+          <input bind:value={emojiName} maxlength="32" pattern={'[a-z0-9_]{2,32}'} aria-label="Nome do emoji" />
+          <button class="btn ghost" type="button" onclick={() => (emojiFile = null)}>Cancelar</button>
+          <button class="btn" disabled={busy}>Salvar</button>
+        </form>
+      {:else}
+        <label class="btn ghost add-emoji">
+          Adicionar emoji
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onchange={pickEmoji} />
+        </label>
+      {/if}
+      <small class="hint">Nome com letras minúsculas, números e _. No chat, escreva :nome: para usar.</small>
+    {/if}
 
     <div class="danger-zone">
       {#if confirming}
@@ -212,6 +260,48 @@
     margin-top: 8px;
     font-size: 13px;
     color: var(--faint);
+  }
+
+  .emojis {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .emojis li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 4px 2px 10px;
+    border-radius: 4px;
+  }
+
+  .emojis li:hover {
+    background: var(--hover);
+  }
+
+  .emojis img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+
+  .emojis small {
+    color: var(--faint);
+  }
+
+  .new-emoji {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .add-emoji {
+    display: inline-block;
+    margin-top: 8px;
+    cursor: pointer;
   }
 
   .danger-zone {

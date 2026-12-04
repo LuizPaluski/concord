@@ -85,6 +85,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/servers/{id}/sounds", s.auth(s.listSounds))
 	mux.HandleFunc("POST /api/servers/{id}/sounds", s.auth(s.addSound))
 	mux.HandleFunc("DELETE /api/sounds/{id}", s.auth(s.deleteSound))
+	mux.HandleFunc("GET /api/servers/{id}/emojis", s.auth(s.listEmojis))
+	mux.HandleFunc("POST /api/servers/{id}/emojis", s.auth(s.addEmoji))
+	mux.HandleFunc("DELETE /api/emojis/{id}", s.auth(s.deleteEmoji))
 	// Rotas da 0.5.0, até todo mundo atualizar.
 	mux.HandleFunc("GET /api/channels", s.auth(s.legacyChannels))
 	mux.HandleFunc("POST /api/invites", s.auth(s.legacyInvite))

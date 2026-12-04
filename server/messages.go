@@ -333,7 +333,8 @@ func (s *server) react(w http.ResponseWriter, r *http.Request, u user) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Emoji == "" || len(in.Emoji) > 32 || strings.ContainsAny(in.Emoji, " \t\n") {
+	// 34 cabe o :nome: de um emoji do grupo.
+	if in.Emoji == "" || len(in.Emoji) > 34 || strings.ContainsAny(in.Emoji, " \t\n") {
 		http.Error(w, "emoji inválido", http.StatusBadRequest)
 		return
 	}
