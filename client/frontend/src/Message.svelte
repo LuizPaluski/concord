@@ -8,11 +8,13 @@
   import Name from './lib/Name.svelte'
   import Poll from './lib/Poll.svelte'
   import Game from './lib/Game.svelte'
+  import { revealed } from './lib/reveal.svelte'
 
   let {
     m,
     follow,
     canDelete,
+    canPin,
     stamp,
     clock,
     onreply,
@@ -24,6 +26,7 @@
     m: Message
     follow: boolean
     canDelete: boolean
+    canPin: boolean
     stamp: string
     clock: string
     onreply: (m: Message) => void
@@ -60,6 +63,10 @@
 
   async function remove() {
     if (confirm('Apagar esta mensagem?')) await api(`/api/messages/${m.id}`, { method: 'DELETE' }).catch(onerror)
+  }
+
+  async function pin() {
+    await api(`/api/messages/${m.id}/pin`, { method: 'POST', body: { pinned: !m.pinnedAt } }).catch(onerror)
   }
 
   async function react(emoji: string) {
@@ -116,6 +123,7 @@
     <div class="tools" class:open={picking}>
       <button title="Reagir" aria-label="Reagir" onclick={(e) => (e.stopPropagation(), (picking = !picking))}><Icon name="smile" size={18} /></button>
       <button title="Responder" aria-label="Responder" onclick={() => onreply(m)}><Icon name="reply" size={18} /></button>
+      {#if canPin && revealed()}<button title={m.pinnedAt ? 'Desafixar' : 'Fixar'} aria-label={m.pinnedAt ? 'Desafixar' : 'Fixar'} onclick={pin}><Icon name="pin" size={18} /></button>{/if}
       {#if mine && m.body}<button title="Editar" aria-label="Editar" onclick={startEdit}><Icon name="pencil" size={18} /></button>{/if}
       {#if canDelete}<button class="danger" title="Apagar" aria-label="Apagar" onclick={remove}><Icon name="trash" size={18} /></button>{/if}
     </div>

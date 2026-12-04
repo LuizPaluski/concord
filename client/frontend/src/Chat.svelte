@@ -22,6 +22,8 @@
   import GamesMenu from './GamesMenu.svelte'
   import ControlPrompt from './ControlPrompt.svelte'
   import Countdown from './Countdown.svelte'
+  import Pins from './Pins.svelte'
+  import { revealed } from './lib/reveal.svelte'
   import { control } from './lib/control.svelte'
   import type { Watch, WatchAction } from './WatchPlayer.svelte'
   import { desktop } from './lib/desktop'
@@ -75,6 +77,7 @@
   let statusOpen = $state(false)
   let pollOpen = $state(false)
   let gamesOpen = $state(false)
+  let pinsTick = $state(0)
 
   $effect(() => {
     if (!control.notice) return
@@ -266,6 +269,7 @@
   }
 
   function handle(ev: { type: string; [k: string]: any }) {
+    if (ev.type.startsWith('message-') && ev.channel === currentId) pinsTick++
     if (ev.type === 'presence') presence = ev.users
     else if (ev.type === 'server') serverChanged(ev.id).catch(notify)
     else if (ev.type === 'profile') people[ev.user.name] = ev.user
@@ -287,6 +291,9 @@
     else if (ev.type === 'message-edit') {
       const m = messages.find((x) => x.id === ev.id)
       if (m) (m.body = ev.body), (m.editedAt = ev.editedAt)
+    } else if (ev.type === 'message-pin') {
+      const m = messages.find((x) => x.id === ev.id)
+      if (m) m.pinnedAt = ev.pinnedAt
     } else if (ev.type === 'message-delete') messages = messages.filter((x) => x.id !== ev.id)
     else if (ev.type === 'reaction') {
       const m = messages.find((x) => x.id === ev.message)
@@ -705,6 +712,7 @@
           <Icon name="hash" size={22} />
           <h1>{current.name}</h1>
         {/if}
+        {#if revealed()}<Pins channel={current.id} tick={pinsTick} stamp={when} onjump={jump} onerror={notify} />{/if}
         {#if serverId !== 0}<button class="icon-btn members-toggle" class:on={showMembers} title={showMembers ? 'Ocultar membros' : 'Mostrar membros'} onclick={() => (showMembers = !showMembers)}>
           <Icon name="users" size={22} />
         </button>{/if}
@@ -733,6 +741,7 @@
             {m}
             follow={continues(i)}
             canDelete={m.author === me.name || owner}
+            canPin={m.author === me.name || owner || serverId === 0}
             stamp={when(m.createdAt)}
             clock={clock(m.createdAt)}
             onreply={(r) => ((replying = r), composer?.focus())}

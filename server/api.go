@@ -77,6 +77,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/channels/{id}/polls", s.auth(s.createPoll))
 	mux.HandleFunc("POST /api/channels/{id}/games", s.auth(s.createGame))
 	mux.HandleFunc("POST /api/messages/{id}/play", s.auth(s.play))
+	mux.HandleFunc("POST /api/messages/{id}/pin", s.auth(s.pin))
+	mux.HandleFunc("GET /api/channels/{id}/pins", s.auth(s.listPins))
 	mux.HandleFunc("GET /api/dms", s.auth(s.listDMs))
 	mux.HandleFunc("POST /api/dms", s.auth(s.openDM))
 	mux.HandleFunc("POST /api/password", s.auth(s.changePassword))
