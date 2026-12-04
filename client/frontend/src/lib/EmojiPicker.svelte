@@ -10,7 +10,7 @@
 
 <script lang="ts">
   import AskText from './AskText.svelte'
-  import { api, mediaUrl, uploadImage } from './api.svelte'
+  import { api, auth, mediaUrl, uploadImage } from './api.svelte'
   import { emojis } from './emojis.svelte'
   import { revealed } from './reveal.svelte'
 
@@ -25,6 +25,12 @@
     file = input.files?.[0] ?? null
     input.value = ''
     error = ''
+  }
+
+  // Quem subiu apaga daqui; o dono do grupo apaga qualquer um nas configurações.
+  async function remove(id: number, name: string) {
+    if (!confirm(`Apagar o emoji :${name}:?`)) return
+    await api(`/api/emojis/${id}`, { method: 'DELETE' }).catch((err) => (error = err instanceof Error ? err.message : String(err)))
   }
 
   async function add(name: string) {
@@ -43,7 +49,10 @@
   {#if revealed() && emojis.server}
     <small>Do grupo</small>
     {#each emojis.list as e (e.id)}
-      <button title=":{e.name}:" onclick={() => onpick(`:${e.name}:`)}><img src={mediaUrl(e.media)} alt=":{e.name}:" /></button>
+      <button
+        title={e.owner === auth.session?.user.name ? `:${e.name}: (botão direito apaga)` : `:${e.name}:`}
+        onclick={() => onpick(`:${e.name}:`)}
+        oncontextmenu={(ev) => e.owner === auth.session?.user.name && (ev.preventDefault(), remove(e.id, e.name))}><img src={mediaUrl(e.media)} alt=":{e.name}:" /></button>
     {/each}
     {#if emojis.list.length < 50}
       <label class="add" title="Adicionar emoji ao grupo">+<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onchange={choose} /></label>

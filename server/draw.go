@@ -80,6 +80,7 @@ var (
 	errDrawFew     = errors.New("Precisa de pelo menos duas pessoas no jogo.")
 	errDrawOutside = errors.New("Entre no jogo para chutar.")
 	errDrawOwn     = errors.New("Quem desenha não chuta.")
+	errDrawNear    = errors.New("Quase! Esse chute entrega a palavra.")
 )
 
 var unaccent = strings.NewReplacer(
@@ -130,8 +131,9 @@ func (s *server) drawAction(c *client, channelID int64, a drawAction) {
 	default:
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		// Só quem entrou mexe: senão qualquer um seguraria vivo o jogo de outro canal.
 		g := h.draws[channelID]
-		if g == nil {
+		if g == nil || !slices.Contains(g.Players, c.user.Name) {
 			return
 		}
 		g.active = time.Now()
@@ -235,7 +237,11 @@ func (h *hub) guessLocked(g *drawGame, name, text string) error {
 	case name == g.Drawer:
 		return errDrawOwn
 	}
-	if plain(text) != plain(g.word) {
+	if guess, word := plain(text), plain(g.word); guess != word {
+		// Um chute com a palavra dentro ("o gato") entregaria a resposta para todos.
+		if strings.Contains(guess, word) {
+			return errDrawNear
+		}
 		if r := []rune(text); len(r) > 60 {
 			text = string(r[:60])
 		}

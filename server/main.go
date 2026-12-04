@@ -23,8 +23,8 @@ func main() {
 		hub:     newHub(),
 		files:   files,
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
-		// 0.30.0: contagem até o desligamento. Subir só depois da release estar publicada.
-		minClient: "0.30.0",
+		// 0.31.0: Concord 2.0 escondido até a virada. Subir só depois da release estar publicada.
+		minClient: "0.31.0",
 		// Virada para o Concord 2.0: o app conta até aqui (fingindo autodestruição) e então
 		// mostra as novidades. Nome antigo mantido porque o app 0.30 já lê shutdownAt.
 		shutdownAt: time.Date(2026, 12, 5, 0, 0, 0, 0, time.FixedZone("BRT", -3*3600)),

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 )
 
@@ -33,7 +34,7 @@ func (s *server) pin(w http.ResponseWriter, r *http.Request, u user) {
 				OR (SELECT count(*) FROM messages WHERE channel_id = ? AND pinned_at IS NOT NULL) < ?)
 			RETURNING pinned_at`, id, c.ID, maxPins).Scan(&pinnedAt)
 		if errors.Is(err, sql.ErrNoRows) {
-			http.Error(w, "o canal já tem 50 mensagens fixadas", http.StatusConflict)
+			http.Error(w, fmt.Sprintf("o canal já tem %d mensagens fixadas", maxPins), http.StatusConflict)
 			return
 		}
 		if err != nil {

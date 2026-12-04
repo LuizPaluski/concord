@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
@@ -73,7 +74,7 @@ func (s *server) addEmoji(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	if total >= maxEmojis {
-		http.Error(w, "o grupo já tem 50 emojis", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("o grupo já tem %d emojis", maxEmojis), http.StatusBadRequest)
 		return
 	}
 	var one int
@@ -87,7 +88,17 @@ func (s *server) addEmoji(w http.ResponseWriter, r *http.Request, u user) {
 		return
 	}
 	x := emoji{Name: in.Name, Media: in.Media, Owner: u.Name}
-	if err := s.db.QueryRow(`INSERT INTO emojis (server_id, name, media_id, user_id) VALUES (?, ?, ?, ?) RETURNING id`, pathID(r), in.Name, in.Media, u.ID).Scan(&x.ID); err != nil {
+	// O limite e o nome são conferidos de novo no próprio INSERT: dois envios ao mesmo
+	// tempo passariam juntos pelas checagens de cima.
+	err = s.db.QueryRow(`INSERT INTO emojis (server_id, name, media_id, user_id)
+		SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM emojis WHERE server_id = ?) < ?
+		ON CONFLICT DO NOTHING RETURNING id`,
+		pathID(r), in.Name, in.Media, u.ID, pathID(r), maxEmojis).Scan(&x.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "o emoji não coube: nome repetido ou grupo cheio", http.StatusConflict)
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

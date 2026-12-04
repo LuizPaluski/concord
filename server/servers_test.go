@@ -1034,6 +1034,11 @@ func TestJogoDeDesenhar(t *testing.T) {
 
 	// Chute errado aparece para todos; o certo, escrito de outro jeito, só vira "acertou".
 	act(b, map[string]any{"action": "guess", "text": "xilofone"})
+	// Chute com a palavra dentro não vai para ninguém; só quem chutou fica sabendo.
+	act(b, map[string]any{"action": "guess", "text": "é o " + word + "!"})
+	if ev, _ := next(b, "draw.error", nil); !strings.Contains(ev.raw, "Quase") {
+		t.Fatalf("chute com a palavra dentro: %s", ev.raw)
+	}
 	act(b, map[string]any{"action": "guess", "text": "  " + strings.ToUpper(plain(word)) + " "})
 	hit, before := next(c, "draw.guess", func(ev event) bool { return ev.Hit })
 	if hit.User != "beto" {
