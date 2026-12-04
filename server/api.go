@@ -373,6 +373,7 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			State  json.RawMessage `json:"state"`
 			Sound  int64           `json:"sound"`
 			Status status          `json:"presence"`
+			Draw   drawAction      `json:"draw"`
 			voiceState
 			watchAction
 		}
@@ -390,6 +391,8 @@ func (s *server) ws(w http.ResponseWriter, r *http.Request) {
 			s.watchAction(c, ev.watchAction)
 		case "typing":
 			s.typing(c.user, ev.Channel)
+		case "draw":
+			s.drawAction(c, ev.Channel, ev.Draw)
 		case "sound":
 			s.playSound(c, ev.Sound)
 		case "soundstop":
