@@ -25,7 +25,8 @@ func main() {
 		spotify: os.Getenv("SPOTIFY_CLIENT_ID"),
 		// 0.30.0: contagem até o desligamento. Subir só depois da release estar publicada.
 		minClient: "0.30.0",
-		// Hora em que o timer concord-fim da VPS derruba tudo; o app mostra quanto falta.
+		// Virada para o Concord 2.0: o app conta até aqui (fingindo autodestruição) e então
+		// mostra as novidades. Nome antigo mantido porque o app 0.30 já lê shutdownAt.
 		shutdownAt: time.Date(2026, 12, 5, 0, 0, 0, 0, time.FixedZone("BRT", -3*3600)),
 		yt:         oembed,
 		lk:         livekit{URL: os.Getenv("LIVEKIT_URL"), Key: os.Getenv("LIVEKIT_KEY"), Secret: os.Getenv("LIVEKIT_SECRET")},
