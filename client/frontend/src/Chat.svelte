@@ -28,7 +28,6 @@
   import { control } from './lib/control.svelte'
   import { videoId, type Watch, type WatchAction } from './WatchPlayer.svelte'
   import MusicBar from './MusicBar.svelte'
-  import { revealed } from './lib/reveal.svelte'
   import { desktop } from './lib/desktop'
   import Soundboard from './Soundboard.svelte'
   import SpotifyBar from './SpotifyBar.svelte'
