@@ -21,12 +21,14 @@ type video struct {
 
 // watch é o YouTube assistido junto numa call: o que toca agora e a fila.
 // Host é quem mexeu por último; o app dele manda a posição de tempos em tempos.
+// Audio vale a sessão inteira: quem abriu a fila como música decide para todos.
 type watch struct {
 	Current  video   `json:"current"`
 	Queue    []video `json:"queue"`
 	Playing  bool    `json:"playing"`
 	Position float64 `json:"position"`
 	Host     string  `json:"host"`
+	Audio    bool    `json:"audio"`
 	played   map[string]bool
 }
 
@@ -35,6 +37,7 @@ type watchAction struct {
 	Video    string  `json:"video"`
 	Playing  bool    `json:"playing"`
 	Position float64 `json:"position"`
+	Audio    bool    `json:"audio"`
 }
 
 const maxQueue = 50
@@ -92,7 +95,7 @@ func (s *server) watchAction(c *client, a watchAction) {
 	}
 	if err == nil {
 		v.By = c.user.Name
-		err = s.hub.queueVideo(c, v)
+		err = s.hub.queueVideo(c, v, a.Audio)
 	}
 	if err != nil {
 		s.hub.sendTo([]int64{c.user.ID}, map[string]any{"type": "watch.error", "error": err.Error()})
@@ -124,7 +127,7 @@ func (h *hub) canQueueLocked(channel int64, id string) error {
 	return nil
 }
 
-func (h *hub) queueVideo(c *client, v video) error {
+func (h *hub) queueVideo(c *client, v video, audio bool) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	channel := c.voice.Channel
@@ -133,7 +136,7 @@ func (h *hub) queueVideo(c *client, v video) error {
 	}
 	w := h.watches[channel]
 	if w == nil {
-		h.watches[channel] = &watch{Current: v, Playing: true, Host: c.user.Name, played: map[string]bool{v.ID: true}}
+		h.watches[channel] = &watch{Current: v, Playing: true, Host: c.user.Name, Audio: audio, played: map[string]bool{v.ID: true}}
 	} else {
 		w.Queue = append(w.Queue, v)
 	}

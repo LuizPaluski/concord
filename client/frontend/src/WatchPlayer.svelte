@@ -1,8 +1,9 @@
 <script lang="ts" module>
   export type Video = { id: string; title: string; author: string; by: string }
-  export type Watch = { current: Video; queue: Video[] | null; playing: boolean; position: number; host: string; at: number }
+  export type Watch = { current: Video; queue: Video[] | null; playing: boolean; position: number; host: string; audio?: boolean; at: number }
   export type WatchAction =
-    | { action: 'add' | 'skip' | 'remove' | 'top'; video: string }
+    | { action: 'add'; video: string; audio?: boolean }
+    | { action: 'skip' | 'remove' | 'top'; video: string }
     | { action: 'state'; video: string; playing: boolean; position: number }
     | { action: 'stop' }
 
@@ -41,6 +42,7 @@
   let volume = $state(70)
   let link = $state('')
   let linkError = $state('')
+  let showQueue = $state(false)
   // Eventos do player causados por aplicar o estado remoto não podem voltar para a call.
   let applying = 0
   let beat: ReturnType<typeof setInterval>
@@ -115,21 +117,28 @@
   }
 </script>
 
-<div class="watch">
+<div class="watch" class:audio={watch.audio}>
   <div class="frame"><div bind:this={el}></div></div>
   <div class="bar">
+    {#if watch.audio}<img src={thumb(watch.current.id)} alt="" />{/if}
     <div class="now">
       <span class="title">{watch.current.title || playerTitle || 'YouTube'}</span>
       <small>
         {watch.current.author ? watch.current.author + ' · ' : ''}pedido por <Name name={watch.current.by} />
       </small>
     </div>
+    {#if watch.audio}
+      <button title={watch.playing ? 'Pausar para todo mundo' : 'Continuar para todo mundo'} onclick={() => (watch.playing ? player?.pauseVideo() : player?.playVideo())}>
+        {watch.playing ? 'Pausar' : 'Tocar'}
+      </button>
+      <button class:on={showQueue} onclick={() => (showQueue = !showQueue)}>Fila{queue.length ? ' · ' + queue.length : ''}</button>
+    {/if}
     <input type="range" min="0" max="100" bind:value={volume} title="Volume (só para você)" aria-label="Volume do vídeo" />
     <button title={queue.length ? 'Tocar o próximo da fila' : 'A fila está vazia: pular encerra'} onclick={() => onaction({ action: 'skip', video: watch.current.id })}>Pular</button>
     <button class="stop" title="Parar o vídeo e limpar a fila" onclick={() => onaction({ action: 'stop' })}>Parar</button>
   </div>
 
-  <section class="queue">
+  <section class="queue" class:closed={watch.audio && !showQueue}>
     <form onsubmit={add}>
       <input bind:value={link} placeholder="Cole um link do YouTube para pôr na fila" aria-label="Link do YouTube" />
       <button class="btn" disabled={!link.trim()}><Icon name="plus" size={14} /> Pôr na fila</button>
@@ -174,6 +183,68 @@
   .frame {
     aspect-ratio: 16 / 9;
     max-height: 60vh;
+  }
+
+  /* Na música o player some da tela, mas continua com o tamanho mínimo que o YouTube aceita para tocar. */
+  .audio .frame {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    width: 200px;
+    height: 200px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .audio {
+    border-radius: 0;
+    background: var(--panel);
+    border-bottom: 1px solid #ffffff0f;
+  }
+
+  .audio .bar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .audio .bar button {
+    padding: 4px 8px;
+  }
+
+  .audio .bar img {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 4px;
+    object-fit: cover;
+  }
+
+  .audio .now {
+    flex-basis: calc(100% - 52px);
+  }
+
+  .audio .bar input[type='range'] {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .audio .queue {
+    padding: 8px;
+  }
+
+  .queue.closed {
+    display: none;
+  }
+
+  .audio li img {
+    width: 56px;
+  }
+
+  button.on {
+    color: #fff;
+    background: var(--accent);
   }
 
   .frame :global(iframe) {
